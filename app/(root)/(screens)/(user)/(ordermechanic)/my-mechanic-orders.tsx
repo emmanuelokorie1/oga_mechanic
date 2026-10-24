@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -12,17 +12,19 @@ import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { useServiceTypes } from '@/hooks/useServiceTypes';
 import { resolveServiceDisplayName, isIdLike } from '@/utils/serviceUtils';
 import MechanicOrderCard, { MechanicOrder } from '@/components/cards/MechanicOrderCard';
+import OrderListSkeleton from '@/components/skeletons/OrderListSkeleton';
+import { WrenchScrewdriverIcon, PlusIcon } from 'react-native-heroicons/outline';
 
-type TabStatus = 'all' | 'pending' | 'accepted' | 'arrived' | 'in_progress' | 'completed' | 'cancelled';
+type TabStatus = 'all' | 'pending' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
 
 const MyMechanicOrders = () => {
   const [refreshing, setRefreshing] = useState(false);
   const params = useLocalSearchParams<{ status?: string }>();
-  
-  // Get active tab from URL params, default to 'all'
+
+  // Active tab state
   const activeTab: TabStatus = (params.status as TabStatus) || 'all';
 
-  // Fetch user's repair requests from API with status filter
+  // Fetch repair requests
   const statusParam = activeTab === 'all' ? undefined : activeTab;
   const { 
     data: ordersData, 
@@ -31,13 +33,13 @@ const MyMechanicOrders = () => {
     refetch 
   } = useUserRepairRequests(statusParam);
 
-  // Fetch vehicle makes to resolve make/model names
-  const { data: vehicleMakes } = useVehicleMakes();
+  // Fetch all orders unfiltered to accurately populate tab badges
+  const { data: allOrdersData } = useUserRepairRequests(undefined);
 
-  // Fetch service types to resolve service UUIDs into human-readable service names
+  // Vehicle makes and service types
+  const { data: vehicleMakes } = useVehicleMakes();
   const { serviceTypes } = useServiceTypes();
 
-  // Helper function to get make name from ID
   const getMakeName = (makeId: string | number) => {
     if (!makeId) return '';
     if (typeof makeId === 'string' && !isIdLike(makeId)) return makeId;
@@ -48,7 +50,6 @@ const MyMechanicOrders = () => {
     return make?.name || '';
   };
 
-  // Helper function to get model name from ID
   const getModelName = (makeId: string | number, modelId: string | number) => {
     if (!modelId) return '';
     if (typeof modelId === 'string' && !isIdLike(modelId)) return modelId;
@@ -62,11 +63,11 @@ const MyMechanicOrders = () => {
     return model?.name || '';
   };
 
-  // Transform API data to local format
-  const orders: MechanicOrder[] = (() => {
+  // Transform raw data to MechanicOrder items
+  const transformOrders = (data: any): MechanicOrder[] => {
     try {
-      if (!ordersData) return [];
-      const ordersArray = (ordersData as any)?.data || (Array.isArray(ordersData) ? ordersData : []);
+      if (!data) return [];
+      const ordersArray = data?.data || (Array.isArray(data) ? data : []);
       if (!Array.isArray(ordersArray)) return [];
 
       return ordersArray.map((request: any) => {
@@ -93,11 +94,26 @@ const MyMechanicOrders = () => {
           estimatedCost: request.estimated_cost ?? null,
         };
       });
-    } catch (error) {
-      console.error('Error transforming orders data:', error);
+    } catch {
       return [];
     }
-  })();
+  };
+
+  const orders = useMemo(() => transformOrders(ordersData), [ordersData, vehicleMakes, serviceTypes]);
+  const allOrders = useMemo(() => transformOrders(allOrdersData), [allOrdersData, vehicleMakes, serviceTypes]);
+
+  // Compute tab counts
+  const tabCounts = useMemo(() => {
+    const counts: Record<TabStatus, number> = {
+      all: allOrders.length,
+      pending: allOrders.filter(o => o.status === 'pending').length,
+      accepted: allOrders.filter(o => o.status === 'accepted' || o.status === 'in_transit' || o.status === 'arrived').length,
+      in_progress: allOrders.filter(o => o.status === 'in_progress').length,
+      completed: allOrders.filter(o => ['completed', 'verified', 'verify_completed'].includes(o.status)).length,
+      cancelled: allOrders.filter(o => ['cancelled', 'declined'].includes(o.status)).length,
+    };
+    return counts;
+  }, [allOrders]);
 
   const handleTabChange = (tab: TabStatus) => {
     router.setParams({ status: tab });
@@ -109,69 +125,114 @@ const MyMechanicOrders = () => {
     setRefreshing(false);
   };
 
+  const tabList: { id: TabStatus; label: string }[] = [
+    { id: 'all', label: 'All Orders' },
+    { id: 'pending', label: 'Pending' },
+    { id: 'accepted', label: 'En Route' },
+    { id: 'in_progress', label: 'In Progress' },
+    { id: 'completed', label: 'Completed' },
+    { id: 'cancelled', label: 'Cancelled' },
+  ];
+
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
-      {/* Header */}
-      <View className="px-5 py-4 flex-row items-center justify-between">
-        <BackArrowBtn onPress={() => router.push(routes.services)} />
+      {/* ── Top Header ──── */}
+      <View className="px-5 py-3.5 flex-row items-center justify-between border-b border-gray-100">
+        <BackArrowBtn
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace(routes.services as any);
+            }
+          }}
+        />
         <View className="flex-1 items-center">
-          <Text className="text-xl font-NunitoExtraBold text-gray-900">Repair History</Text>
-          <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-widest mt-0.5">Manage your service requests</Text>
+          <Text className="text-lg font-NunitoExtraBold text-gray-900 tracking-tight">
+            Repair History
+          </Text>
+          <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-widest mt-0.5">
+            Manage your service requests
+          </Text>
         </View>
-        <View className="w-10" />
+        <TouchableOpacity
+          onPress={() => router.push(routes.findMechanic as any)}
+          className="w-10 h-10 rounded-full bg-slate-50 items-center justify-center border border-gray-100 active:scale-95"
+          activeOpacity={0.8}
+        >
+          <PlusIcon size={18} color="#0F172A" />
+        </TouchableOpacity>
       </View>
 
-      {/* Modern Tab Bar */}
-      <View className="pt-2 pb-4">
+      {/* ── Modern Pill Filter Tabs ──── */}
+      <View className="py-2.5 bg-white border-b border-slate-100">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20 }}
+          contentContainerStyle={{ paddingHorizontal: 16 }}
           className="flex-row"
         >
-          {(['all', 'pending', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled'] as TabStatus[]).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              onPress={() => handleTabChange(tab)}
-              className={`mr-3 px-6 py-3 rounded-2xl border ${
-                activeTab === tab 
-                  ? 'bg-[#D30309] border-[#D30309] shadow-lg shadow-red-200/50' 
-                  : 'bg-gray-50 border-gray-100'
-              }`}
-              activeOpacity={0.9}
-            >
-              <Text
-                className={`text-[11px] font-NunitoExtraBold uppercase tracking-widest ${
-                  activeTab === tab ? 'text-white' : 'text-gray-400'
+          {tabList.map((tab) => {
+            const isSelected = activeTab === tab.id;
+            const count = tabCounts[tab.id];
+
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                onPress={() => handleTabChange(tab.id)}
+                className={`mr-2 px-4 py-2 rounded-full flex-row items-center ${
+                  isSelected
+                    ? 'bg-[#D30309] shadow-sm'
+                    : 'bg-slate-100 border border-slate-200/70'
                 }`}
+                activeOpacity={0.8}
               >
-                {tab === 'in_progress' ? 'Active' : tab === 'all' ? 'All Orders' : tab.replace('_', ' ')}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  className={`text-xs font-NunitoBold ${
+                    isSelected ? 'text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {tab.label}
+                </Text>
+
+                {count > 0 && (
+                  <View
+                    className={`ml-1.5 px-1.5 py-0.5 rounded-full ${
+                      isSelected ? 'bg-white/25' : 'bg-white border border-slate-200/60'
+                    }`}
+                  >
+                    <Text
+                      className={`text-[10px] font-NunitoExtraBold ${
+                        isSelected ? 'text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      {count}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
+      {/* ── Order List ──── */}
       <ScrollView
-        className="flex-1 bg-gray-50/30"
+        className="flex-1 bg-slate-50/60"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={['#111827']}
-            tintColor="#111827"
+            colors={['#D30309']}
+            tintColor="#D30309"
           />
         }
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
-        {/* States Section */}
-        <View className="px-5 pt-4">
+        <View className="px-4 pt-3.5">
           {isLoading ? (
-            <View className="items-center justify-center py-20">
-              <LoadingSpinner size="large" />
-              <Text className="text-gray-400 mt-4 font-NunitoBold uppercase text-[10px] tracking-widest">Synchronizing records...</Text>
-            </View>
+            <OrderListSkeleton count={3} />
           ) : error ? (
             <AnimatedErrorCard
               emoji="🔧"
@@ -182,34 +243,41 @@ const MyMechanicOrders = () => {
               actionButton={{
                 text: "Retry Connection",
                 onPress: refetch,
-                backgroundColor: "#111827"
+                backgroundColor: "#111827",
               }}
             />
           ) : orders.length === 0 ? (
-            <View className="items-center justify-center py-24 px-10">
-              <View className="w-24 h-24 bg-gray-50 rounded-full items-center justify-center mb-6 border border-gray-100">
-                <Text className="text-4xl">📭</Text>
+            <View className="items-center justify-center py-20 px-8">
+              <View className="w-20 h-20 bg-slate-100 rounded-3xl items-center justify-center mb-4 border border-slate-200/80">
+                <WrenchScrewdriverIcon size={36} color="#94A3B8" />
               </View>
-              <Text className="text-xl font-NunitoExtraBold text-gray-900 mb-2">No Records Found</Text>
-              <Text className="text-gray-400 text-center font-NunitoMedium text-sm leading-5">
+              <Text className="text-lg font-NunitoExtraBold text-gray-900 mb-1.5">
+                No Orders Found
+              </Text>
+              <Text className="text-gray-400 text-center font-NunitoMedium text-xs leading-5 max-w-xs mb-6">
                 {activeTab === 'all'
-                  ? "Your repair history is currently empty. Start by finding a professional specialist."
-                  : `You don't have any ${activeTab.replace('_', ' ')} requests at the moment.`}
+                  ? 'Your repair history is currently empty. Book a certified specialist whenever your car needs assistance.'
+                  : `You don't have any ${activeTab.replace('_', ' ')} requests right now.`}
               </Text>
               <TouchableOpacity
-                onPress={() => router.push(routes.findMechanic)}
-                className="mt-8 bg-[#D30309] px-8 py-4 rounded-2xl shadow-xl shadow-red-200/50"
+                onPress={() => router.push(routes.findMechanic as any)}
+                className="bg-[#D30309] px-6 py-3 rounded-2xl shadow-sm flex-row items-center active:scale-95"
+                activeOpacity={0.85}
               >
-                <Text className="text-white font-NunitoExtraBold text-sm">Find a Mechanic</Text>
+                <PlusIcon size={16} color="#FFFFFF" />
+                <Text className="text-white font-NunitoBold text-xs ml-1.5">
+                  Book a Specialist
+                </Text>
               </TouchableOpacity>
             </View>
           ) : (
             <View>
-              <View className="flex-row items-center justify-between mb-6 px-1">
-                <Text className="text-[10px] font-NunitoExtraBold text-gray-400 uppercase tracking-widest">
-                  Showing {orders.length} {activeTab === 'all' ? 'total' : activeTab} orders
+              <View className="flex-row items-center justify-between mb-3 px-1">
+                <Text className="text-xs font-NunitoBold text-slate-500">
+                  Showing {orders.length} {activeTab === 'all' ? 'total' : activeTab.replace('_', ' ')} {orders.length === 1 ? 'order' : 'orders'}
                 </Text>
               </View>
+
               {orders.map((order) => (
                 <MechanicOrderCard key={order.id} order={order} />
               ))}

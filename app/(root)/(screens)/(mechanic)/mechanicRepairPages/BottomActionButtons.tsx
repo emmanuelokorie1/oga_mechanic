@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -39,187 +40,231 @@ const BottomActionButtons: React.FC<BottomActionButtonsProps> = ({
     return null;
   }
 
+  const isAccepting = acceptRequestMutation.isPending;
+  const isDeclining = declineRequestMutation.isPending;
+  const isUpdating = updateStatusMutation.isPending;
+  const isCancelling = cancelRequestMutation.isPending;
+  const isAnyLoading = isAccepting || isDeclining || isUpdating || isCancelling;
+
   return (
-    <View 
-      style={{ paddingBottom: Math.max(insets.bottom, 20) }}
-      className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-5 pt-6 shadow-lg"
-    >
-      <View className="flex-row items-center justify-between gap-3">
-        {/* Pending: Accept and Decline */}
-        {status === 'pending' && (
-          <>
-            <TouchableOpacity
-              onPress={() => openActionConfirmation('accept')}
-              disabled={acceptRequestMutation.isPending || declineRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-green-100 border border-green-600 rounded-[.4rem] py-3 ${
-                acceptRequestMutation.isPending || declineRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <CheckCircleIcon size={18} color="#16A34A" />
-              <Text className="text-green-700 font-NunitoSemiBold ml-2">
-                Accept
-              </Text>
-            </TouchableOpacity>
+    <View className="absolute bottom-0 left-0 right-0 pointer-events-box-none">
+      {/* Soft gradient glass fade above the dock */}
+      <LinearGradient
+        colors={['rgba(249,250,251,0)', 'rgba(249,250,251,0.92)', '#F9FAFB']}
+        className="h-6 w-full"
+        pointerEvents="none"
+      />
 
-            <TouchableOpacity
-              onPress={() => openActionConfirmation('decline')}
-              disabled={acceptRequestMutation.isPending || declineRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-red-100 border border-[#E10000] rounded-[.4rem] py-3 ${
-                acceptRequestMutation.isPending || declineRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <XCircleIcon size={18} color="#DC2626" />
-              <Text className="text-[#E10000] font-NunitoSemiBold ml-2">
-                Decline
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-
-        {/* Accepted: In Transit and Cancel */}
-        {status === 'accepted' && (
-          <>
-            <TouchableOpacity
-              onPress={() => openActionConfirmation('in_transit')}
-              disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-blue-100 border border-blue-600 rounded-[.4rem] py-3 ${
-                updateStatusMutation.isPending || cancelRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <TruckIcon size={18} color="#1D4ED8" />
-              <Text className="text-blue-700 font-NunitoSemiBold ml-2">
-                Start Transit
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setCancelModalVisible(true)}
-              disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-red-100 border border-[#E10000] rounded-[.4rem] py-3 ${
-                updateStatusMutation.isPending || cancelRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <XCircleIcon size={18} color="#DC2626" />
-              <Text className="text-[#E10000] font-NunitoSemiBold ml-2">
-                Cancel Job
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-
-        {/* In Transit: Confirm Arrival and Cancel */}
-        {status === 'in_transit' && (
-          <>
-            <TouchableOpacity
-              onPress={() => openActionConfirmation('arrived')}
-              disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-purple-100 border border-purple-600 rounded-[.4rem] py-3 ${
-                updateStatusMutation.isPending || cancelRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <MapPinIcon size={18} color="#7C3AED" />
-              <Text className="text-purple-700 font-NunitoSemiBold ml-2">
-                Confirm Arrival
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setCancelModalVisible(true)}
-              disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-red-100 border border-[#E10000] rounded-[.4rem] py-3 ${
-                updateStatusMutation.isPending || cancelRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
-              }`}
-            >
-              <XCircleIcon size={18} color="#DC2626" />
-              <Text className="text-[#E10000] font-NunitoSemiBold ml-2">
-                Cancel Job
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-
-        {/* Arrived: Verify OTP, then Start Work and Cancel */}
-        {status === 'arrived' && (
-          <>
-            {!request?.is_otp_verified ? (
+      <View
+        style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+        className="bg-[#F9FAFB] px-5 pt-1 border-t border-gray-100/60"
+      >
+        <View className="flex-row items-center justify-between gap-3">
+          {/* Pending: Accept and Decline */}
+          {status === 'pending' && (
+            <>
               <TouchableOpacity
-                onPress={() => setOtpModalVisible(true)}
-                disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-                className={`flex-1 flex-row items-center justify-center bg-green-50 border border-green-600 rounded-[.4rem] py-3 ${
-                  updateStatusMutation.isPending || cancelRequestMutation.isPending
-                    ? 'opacity-50'
-                    : ''
+                onPress={() => openActionConfirmation('accept')}
+                disabled={isAnyLoading}
+                activeOpacity={0.8}
+                className={`flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
+                  isAnyLoading ? 'opacity-60' : ''
                 }`}
               >
-                <ShieldCheckIcon size={18} color="#16A34A" />
-                <Text className="text-green-700 font-NunitoSemiBold ml-2">
-                  Verify Arrival
-                </Text>
+                {isAccepting ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <CheckCircleIcon size={20} color="#FFFFFF" />
+                    <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                      Accept Request
+                    </Text>
+                  </>
+                )}
               </TouchableOpacity>
-            ) : (
+
               <TouchableOpacity
-                onPress={() => openActionConfirmation('in_progress')}
-                disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-                className={`flex-1 flex-row items-center justify-center bg-green-100 border border-green-600 rounded-[.4rem] py-3 ${
-                  updateStatusMutation.isPending || cancelRequestMutation.isPending
-                    ? 'opacity-50'
-                    : ''
+                onPress={() => openActionConfirmation('decline')}
+                disabled={isAnyLoading}
+                activeOpacity={0.7}
+                className={`flex-1 flex-row items-center justify-center bg-white border border-red-200 rounded-2xl py-3.5 shadow-xs ${
+                  isAnyLoading ? 'opacity-60' : ''
                 }`}
               >
-                <WrenchScrewdriverIcon size={18} color="#16A34A" />
-                <Text className="text-green-700 font-NunitoSemiBold ml-2">
-                  Start Work
+                {isDeclining ? (
+                  <ActivityIndicator size="small" color="#DC2626" />
+                ) : (
+                  <>
+                    <XCircleIcon size={20} color="#DC2626" />
+                    <Text className="text-red-600 font-NunitoBold text-sm ml-2">
+                      Decline
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
+
+          {/* Accepted: Start Transit and Cancel */}
+          {status === 'accepted' && (
+            <>
+              <TouchableOpacity
+                onPress={() => openActionConfirmation('in_transit')}
+                disabled={isAnyLoading}
+                activeOpacity={0.8}
+                className={`flex-1 flex-row items-center justify-center bg-blue-600 rounded-2xl py-3.5 shadow-sm shadow-blue-600/30 ${
+                  isAnyLoading ? 'opacity-60' : ''
+                }`}
+              >
+                {isUpdating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <TruckIcon size={20} color="#FFFFFF" />
+                    <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                      Start Transit
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setCancelModalVisible(true)}
+                disabled={isAnyLoading}
+                activeOpacity={0.7}
+                className={`px-4 flex-row items-center justify-center bg-white border border-red-200 rounded-2xl py-3.5 shadow-xs ${
+                  isAnyLoading ? 'opacity-60' : ''
+                }`}
+              >
+                <XCircleIcon size={18} color="#DC2626" />
+                <Text className="text-red-600 font-NunitoBold text-xs ml-1.5">
+                  Cancel
                 </Text>
               </TouchableOpacity>
-            )}
+            </>
+          )}
 
+          {/* In Transit: Confirm Arrival and Cancel */}
+          {status === 'in_transit' && (
+            <>
+              <TouchableOpacity
+                onPress={() => openActionConfirmation('arrived')}
+                disabled={isAnyLoading}
+                activeOpacity={0.8}
+                className={`flex-1 flex-row items-center justify-center bg-purple-600 rounded-2xl py-3.5 shadow-sm shadow-purple-600/30 ${
+                  isAnyLoading ? 'opacity-60' : ''
+                }`}
+              >
+                {isUpdating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <MapPinIcon size={20} color="#FFFFFF" />
+                    <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                      Confirm Arrival
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setCancelModalVisible(true)}
+                disabled={isAnyLoading}
+                activeOpacity={0.7}
+                className={`px-4 flex-row items-center justify-center bg-white border border-red-200 rounded-2xl py-3.5 shadow-xs ${
+                  isAnyLoading ? 'opacity-60' : ''
+                }`}
+              >
+                <XCircleIcon size={18} color="#DC2626" />
+                <Text className="text-red-600 font-NunitoBold text-xs ml-1.5">
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {/* Arrived: Verify OTP or Start Work */}
+          {status === 'arrived' && (
+            <>
+              {!request?.is_otp_verified ? (
+                <TouchableOpacity
+                  onPress={() => setOtpModalVisible(true)}
+                  disabled={isAnyLoading}
+                  activeOpacity={0.8}
+                  className={`flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
+                    isAnyLoading ? 'opacity-60' : ''
+                  }`}
+                >
+                  <ShieldCheckIcon size={20} color="#FFFFFF" />
+                  <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                    Enter Customer OTP
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => openActionConfirmation('in_progress')}
+                  disabled={isAnyLoading}
+                  activeOpacity={0.8}
+                  className={`flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
+                    isAnyLoading ? 'opacity-60' : ''
+                  }`}
+                >
+                  {isUpdating ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <WrenchScrewdriverIcon size={20} color="#FFFFFF" />
+                      <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                        Start Repair Work
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                onPress={() => setCancelModalVisible(true)}
+                disabled={isAnyLoading}
+                activeOpacity={0.7}
+                className={`px-4 flex-row items-center justify-center bg-white border border-red-200 rounded-2xl py-3.5 shadow-xs ${
+                  isAnyLoading ? 'opacity-60' : ''
+                }`}
+              >
+                <XCircleIcon size={18} color="#DC2626" />
+                <Text className="text-red-600 font-NunitoBold text-xs ml-1.5">
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {/* In Progress: Complete Job */}
+          {status === 'in_progress' && (
             <TouchableOpacity
-              onPress={() => setCancelModalVisible(true)}
-              disabled={updateStatusMutation.isPending || cancelRequestMutation.isPending}
-              className={`flex-1 flex-row items-center justify-center bg-red-100 border border-[#E10000] rounded-[.4rem] py-3 ${
-                updateStatusMutation.isPending || cancelRequestMutation.isPending
-                  ? 'opacity-50'
-                  : ''
+              onPress={() => openActionConfirmation('completed')}
+              disabled={isUpdating}
+              activeOpacity={0.8}
+              className={`flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
+                isUpdating ? 'opacity-60' : ''
               }`}
             >
-              <XCircleIcon size={18} color="#DC2626" />
-              <Text className="text-[#E10000] font-NunitoSemiBold ml-2">
-                Cancel Job
-              </Text>
+              {isUpdating ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <CheckCircleIcon size={20} color="#FFFFFF" />
+                  <Text className="text-white font-NunitoExtraBold text-base ml-2">
+                    Complete Repair Job
+                  </Text>
+                </>
+              )}
             </TouchableOpacity>
-          </>
-        )}
-
-        {/* In Progress: Complete */}
-        {status === 'in_progress' && (
-          <TouchableOpacity
-            onPress={() => openActionConfirmation('completed')}
-            disabled={updateStatusMutation.isPending}
-            className={`flex-1 flex-row items-center justify-center bg-green-100 border border-[#00984C] rounded-[.4rem] py-3 ${
-              updateStatusMutation.isPending ? 'opacity-50' : ''
-            }`}
-          >
-            <CheckCircleIcon size={18} color="#16A34A" />
-            <Text className="text-green-700 font-NunitoSemiBold ml-2">
-              Job Completed
-            </Text>
-          </TouchableOpacity>
-        )}
+          )}
+        </View>
       </View>
     </View>
   );
 };
 
 export default BottomActionButtons;
+

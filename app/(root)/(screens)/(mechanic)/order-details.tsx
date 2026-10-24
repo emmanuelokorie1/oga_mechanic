@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, ScrollView, RefreshControl, TouchableOpacity, Linking, Platform, Alert, ActivityIndicator } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useNotificationStore } from '@/stores/notificationStore';
-import { useIsFocused } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
 import * as Clipboard from 'expo-clipboard';
@@ -45,7 +44,7 @@ import OrderTimeline from './mechanicRepairPages/OrderTimeline';
 const MechanicOrderDetails = () => {
   const params = useLocalSearchParams();
   const orderId = useMemo(() => Array.isArray(params?.orderId) ? params?.orderId[0] : (params?.orderId as string | undefined), [params?.orderId]);
-  
+
   const [refreshing, setRefreshing] = useState(false);
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [isContactModalVisible, setIsContactModalVisible] = useState(false);
@@ -61,7 +60,7 @@ const MechanicOrderDetails = () => {
   const [otpError, setOtpError] = useState<string | null>(null);
   const [isStartingChat, setIsStartingChat] = useState(false);
   const { showSuccess, showError, showWarning, visible, alertConfig, hideAlert } = useCustomAlert();
-  
+
   // Copy to clipboard state
   const [isCopied, setIsCopied] = useState(false);
   const copyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -71,11 +70,11 @@ const MechanicOrderDetails = () => {
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   // Fetch repair request detail from API with smart status-aware polling
-  const { 
-    data: orderData, 
-    isLoading: isLoadingData, 
-    error: errorData, 
-    refetch 
+  const {
+    data: orderData,
+    isLoading: isLoadingData,
+    error: errorData,
+    refetch
   } = useRepairRequestDetail(orderId);
 
   // Fetch vehicle makes to resolve make/model names
@@ -122,49 +121,49 @@ const MechanicOrderDetails = () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') {
-            showError('Permission Denied', 'Location permission is required for live tracking.');
-            return;
+          showError('Permission Denied', 'Location permission is required for live tracking.');
+          return;
         }
 
         // Initial location with fallback to last known if current fails
         let location;
         try {
-            location = await Location.getCurrentPositionAsync({
-                accuracy: Location.Accuracy.Balanced,
-            });
+          location = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
         } catch (err) {
-            console.warn('Failed to get current position, trying last known:', err);
-            location = await Location.getLastKnownPositionAsync({});
+          console.warn('Failed to get current position, trying last known:', err);
+          location = await Location.getLastKnownPositionAsync({});
         }
 
         if (isMounted && location) {
-            setMechanicLocation({
-                latitude: location.coords.latitude,
-                longitude: location.coords.longitude,
-            });
+          setMechanicLocation({
+            latitude: location.coords.latitude,
+            longitude: location.coords.longitude,
+          });
         }
 
         // Watch location if in transit
         if (orderData?.data?.status === 'in_transit') {
-            try {
-                locationSubscription.current = await Location.watchPositionAsync(
-                    {
-                        accuracy: Location.Accuracy.Balanced,
-                        timeInterval: 10000,
-                        distanceInterval: 10,
-                    },
-                    (location) => {
-                        if (isMounted) {
-                            setMechanicLocation({
-                                latitude: location.coords.latitude,
-                                longitude: location.coords.longitude,
-                            });
-                        }
-                    }
-                );
-            } catch (err) {
-                console.error('Error starting location watch:', err);
-            }
+          try {
+            locationSubscription.current = await Location.watchPositionAsync(
+              {
+                accuracy: Location.Accuracy.Balanced,
+                timeInterval: 10000,
+                distanceInterval: 10,
+              },
+              (location) => {
+                if (isMounted) {
+                  setMechanicLocation({
+                    latitude: location.coords.latitude,
+                    longitude: location.coords.longitude,
+                  });
+                }
+              }
+            );
+          } catch (err) {
+            console.error('Error starting location watch:', err);
+          }
         }
       } catch (error) {
         console.error('General location error:', error);
@@ -172,14 +171,14 @@ const MechanicOrderDetails = () => {
     };
 
     if (orderId && (orderData?.data?.status === 'accepted' || orderData?.data?.status === 'in_transit')) {
-        startTracking();
+      startTracking();
     }
 
     return () => {
-        isMounted = false;
-        if (locationSubscription.current) {
-            locationSubscription.current.remove();
-        }
+      isMounted = false;
+      if (locationSubscription.current) {
+        locationSubscription.current.remove();
+      }
     };
   }, [orderId, orderData?.data?.status]);
 
@@ -303,16 +302,16 @@ const MechanicOrderDetails = () => {
 
   const handleVerifyOtp = async (otp: string | number) => {
     if (!orderId) return;
-    
+
     setIsVerifyingOtp(true);
     setOtpError(null);
 
     try {
-      await verifyOtpMutation.mutateAsync({ 
-        requestId: orderId, 
-        otpCode: otp.toString() 
+      await verifyOtpMutation.mutateAsync({
+        requestId: orderId,
+        otpCode: otp.toString()
       });
-      
+
       setIsVerifyingOtp(false);
       setOtpModalVisible(false);
       showSuccess('Verified', 'Arrival code verified successfully. Starting repair...');
@@ -381,12 +380,12 @@ const MechanicOrderDetails = () => {
       }
       await Clipboard.setStringAsync(text);
       setIsCopied(true);
-      
+
       // Clear any existing timeout
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
       }
-      
+
       // Reset after 3 seconds
       copyTimeoutRef.current = setTimeout(() => {
         setIsCopied(false);
@@ -548,8 +547,8 @@ const MechanicOrderDetails = () => {
 
   const isActionPending = () => {
     return acceptRequestMutation.isPending ||
-           declineRequestMutation.isPending ||
-           updateStatusMutation.isPending;
+      declineRequestMutation.isPending ||
+      updateStatusMutation.isPending;
   };
 
   const handleCancelRequest = async () => {
@@ -588,7 +587,7 @@ const MechanicOrderDetails = () => {
 
   const handleFinalizeJob = async (resolutions: any[]) => {
     if (!orderId) return;
-    
+
     setIsFinishingJob(true);
     try {
       await updateRepairRequestMutation.mutateAsync({
@@ -601,7 +600,7 @@ const MechanicOrderDetails = () => {
           requestType: 'inbound'
         }
       });
-      
+
       setCompletionFormVisible(false);
       setJobCompletedModalVisible(true);
     } catch (error: any) {
@@ -614,7 +613,7 @@ const MechanicOrderDetails = () => {
 
   if (isLoadingData) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
+      <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
         <View className="flex-row items-center justify-between px-5 py-4 bg-white border-b border-gray-100">
           <BackArrowBtn />
           <Text className="text-xl font-NunitoBold text-gray-900">
@@ -659,16 +658,24 @@ const MechanicOrderDetails = () => {
 
   const makeName = getMakeName(request.vehicle_make);
   const modelName = getModelName(request.vehicle_make, request.vehicle_model);
+  const orderNumber = request?.order_number || (orderId ? `#${orderId.slice(-6).toUpperCase()}` : '');
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       {/* Header */}
-      <View className="flex-row items-center justify-between px-5 py-4 bg-white border-b border-gray-100">
+      <View className="flex-row items-center justify-between px-5 py-3.5 bg-white border-b border-gray-100">
         <BackArrowBtn />
-        <Text className="text-xl font-NunitoBold text-gray-900">
-          Order Details
-        </Text>
-        <View className="w-12" />
+        <View className="items-center">
+          <Text className="text-lg font-NunitoExtraBold text-gray-900">
+            Order Details
+          </Text>
+          {orderNumber ? (
+            <Text className="text-xs font-NunitoSemiBold text-gray-400">
+              {orderNumber}
+            </Text>
+          ) : null}
+        </View>
+        <View className="w-10" />
       </View>
 
       <ScrollView
@@ -683,91 +690,80 @@ const MechanicOrderDetails = () => {
         }
       >
         <View className="px-5 py-4">
-          <StatusBanner 
-            status={status} 
-            request={request} 
-            getStatusLabel={getStatusLabel} 
+          <StatusBanner
+            status={status}
+            request={request}
+            getStatusLabel={getStatusLabel}
           />
 
-          <OrderMapView 
-            status={status} 
-            request={request} 
-            mechanicLocation={mechanicLocation} 
+          <OrderMapView
+            status={status}
+            request={request}
+            mechanicLocation={mechanicLocation}
           />
 
-          <CustomerInfoCard customer={customer} />
-
-          <VehicleServiceDetails 
-            request={request} 
-            makeName={makeName} 
-            modelName={modelName} 
+          <CustomerInfoCard
+            customer={customer}
+            status={status}
+            onCall={handleCall}
+            onChat={handleChatCustomer}
+            isStartingChat={isStartingChat}
           />
 
-          {/* Action Buttons for communication */}
-          {(status === 'accepted' || status === 'in_transit' || status === 'arrived') && (
-            <View className="flex-row items-center justify-between mb-5 gap-3">
-              <TouchableOpacity
-                onPress={handleCall}
-                className="flex-1 flex-row items-center justify-center bg-gray-50 py-3 rounded-xl border border-gray-200"
-              >
-                <PhoneIcon size={18} color="#374151" />
-                <Text className="text-sm font-NunitoBold text-gray-700 ml-2">Call Customer</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleChatCustomer}
-                disabled={isStartingChat}
-                className="flex-1 flex-row items-center justify-center bg-blue-600 py-3 rounded-xl shadow-sm"
-              >
-                {isStartingChat ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <ChatBubbleLeftRightIcon size={18} color="#FFFFFF" />
-                    <Text className="text-sm font-NunitoBold text-white ml-2">Chat Customer</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
+          <VehicleServiceDetails
+            request={request}
+            makeName={makeName}
+            modelName={modelName}
+          />
 
           {/* Arrival Verification OTP */}
           {(status === 'accepted' || status === 'in_transit' || status === 'arrived') && (
             <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-              <View className="flex-row items-center justify-between mb-4">
+              <View className="flex-row items-center justify-between mb-3">
                 <View className="flex-row items-center">
-                  <View className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-3">
-                    <ShieldCheckIcon size={20} color="#374151" />
+                  <View className="w-10 h-10 bg-emerald-50 rounded-xl items-center justify-center mr-3 border border-emerald-100">
+                    <ShieldCheckIcon size={20} color="#059669" />
                   </View>
-                  <Text className="text-lg font-NunitoBold text-gray-900">Verification OTP</Text>
+                  <View>
+                    <Text className="text-base font-NunitoExtraBold text-gray-900">Arrival Security Pass</Text>
+                    <Text className="text-[11px] font-NunitoMedium text-gray-400">Client verification checkpoint</Text>
+                  </View>
                 </View>
                 {request?.is_otp_verified ? (
-                  <View className="bg-green-100 px-3 py-1 rounded-full border border-green-200">
-                    <Text className="text-[10px] font-NunitoBold text-green-700">VERIFIED</Text>
+                  <View className="bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                    <Text className="text-[10px] font-NunitoBold text-emerald-700">VERIFIED</Text>
                   </View>
                 ) : (
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     onPress={() => copyToClipboard(request?.otp_code?.toString() || '')}
-                    className={`p-2 rounded-lg border ${isCopied ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}
+                    className={`px-2.5 py-1 rounded-lg border flex-row items-center ${isCopied ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-200'}`}
                   >
-                    <ClipboardDocumentIcon size={18} color={isCopied ? "#10B981" : "#6B7280"} />
+                    <ClipboardDocumentIcon size={14} color={isCopied ? "#059669" : "#6B7280"} />
+                    <Text className={`text-xs font-NunitoBold ml-1 ${isCopied ? 'text-emerald-700' : 'text-gray-600'}`}>
+                      {isCopied ? 'Copied' : 'Copy'}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
 
-              <View className="bg-gray-50 rounded-xl p-4 items-center">
-                <Text className="text-xs font-NunitoBold text-gray-400 uppercase tracking-widest mb-3">
-                  Customer Verification Code
+              <View className={`rounded-xl p-4 items-center border ${request?.is_otp_verified ? 'bg-emerald-50/50 border-emerald-100' : 'bg-gray-50/80 border-gray-100'}`}>
+                <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-widest mb-3">
+                  6-Digit Verification Code
                 </Text>
                 <View className="flex-row items-center space-x-2 gap-2">
                   {getOtpDisplayValue(request?.otp_code).split('').map((digit, i) => (
-                    <View key={i} className={`w-9 h-11 ${request?.is_otp_verified ? 'bg-green-50 border-green-200' : 'bg-white border-gray-100'} border rounded-lg items-center justify-center shadow-sm`}>
-                      <Text className={`text-xl font-NunitoExtraBold ${request?.is_otp_verified ? 'text-green-700' : 'text-gray-900'}`}>{digit}</Text>
+                    <View key={i} className={`w-9 h-11 ${request?.is_otp_verified ? 'bg-white border-emerald-300 shadow-xs' : 'bg-white border-gray-200 shadow-xs'} border rounded-lg items-center justify-center`}>
+                      <Text className={`text-xl font-NunitoExtraBold ${request?.is_otp_verified ? 'text-emerald-700' : 'text-gray-900'}`}>{digit}</Text>
                     </View>
                   ))}
                 </View>
-                {!request?.is_otp_verified && (
-                  <Text className="text-[10px] font-NunitoMedium text-gray-400 mt-2 text-center">
-                    Ask the customer for the verification code once you arrive.
+                {!request?.is_otp_verified ? (
+                  <Text className="text-[11px] font-NunitoMedium text-gray-500 mt-3 text-center px-4 leading-4">
+                    Upon arrival at the location, request the 6-digit confirmation code from the client to initiate work.
+                  </Text>
+                ) : (
+                  <Text className="text-[11px] font-NunitoBold text-emerald-700 mt-2 text-center">
+                    Arrival confirmed by customer.
                   </Text>
                 )}
               </View>
@@ -775,15 +771,20 @@ const MechanicOrderDetails = () => {
           )}
 
           {/* Schedule Card */}
-          <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-            <View className="flex-row items-center justify-between mb-4">
+          <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
+            <View className="flex-row items-center justify-between mb-3 pb-3 border-b border-gray-100">
               <View className="flex-row items-center">
-                <View className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-3">
-                  <CalendarIcon size={20} color="#374151" />
+                <View className="w-10 h-10 bg-gray-100 rounded-xl items-center justify-center mr-3">
+                  <CalendarIcon size={20} color="#1F2937" />
                 </View>
-                <Text className="text-lg font-NunitoBold text-gray-900">
-                  Schedule
-                </Text>
+                <View>
+                  <Text className="text-base font-NunitoExtraBold text-gray-900">
+                    Appointment Schedule
+                  </Text>
+                  <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                    Client requested booking slot
+                  </Text>
+                </View>
               </View>
               <TouchableOpacity
                 onPress={() => addToCalendar(
@@ -792,69 +793,74 @@ const MechanicOrderDetails = () => {
                   request.service_address,
                   request.service_type || 'Repair'
                 )}
-                className="flex-row items-center bg-gray-900 px-3 py-2 rounded-lg"
+                className="flex-row items-center bg-gray-900 px-3 py-2 rounded-xl shadow-xs"
               >
-                <CalendarDaysIcon size={16} color="#FFFFFF" />
-                <Text className="text-xs font-NunitoSemiBold text-white ml-1">
-                  Add to Calendar
+                <CalendarDaysIcon size={14} color="#FFFFFF" />
+                <Text className="text-xs font-NunitoBold text-white ml-1.5">
+                  Calendar
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <View className="bg-gray-50 rounded-xl p-4">
-              <Text className="text-lg font-NunitoBold text-gray-900">
+            <View className="bg-gray-50/80 rounded-xl p-3.5 border border-gray-100">
+              <Text className="text-base font-NunitoExtraBold text-gray-900">
                 {formatDate(request.preferred_date || request.requested_at)}
               </Text>
-              <View className="flex-row items-center mt-2">
-                <ClockIcon size={16} color="#6B7280" />
-                <Text className="text-sm font-NunitoSemiBold text-gray-600 ml-2">
-                  {formatTime(request.preferred_time_slot)} slot
+              <View className="flex-row items-center mt-1.5">
+                <ClockIcon size={15} color="#6B7280" />
+                <Text className="text-xs font-NunitoBold text-gray-600 ml-1.5">
+                  {formatTime(request.preferred_time_slot)} Window
                 </Text>
               </View>
             </View>
           </View>
 
           {/* Service Address Card */}
-          <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-            <View className="flex-row items-center mb-4">
-              <View className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-3">
-                <MapPinIcon size={20} color="#374151" />
+          <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
+            <View className="flex-row items-center mb-3">
+              <View className="w-10 h-10 bg-gray-100 rounded-xl items-center justify-center mr-3">
+                <MapPinIcon size={20} color="#1F2937" />
               </View>
-              <Text className="text-lg font-NunitoBold text-gray-900">
-                Service Location
-              </Text>
+              <View>
+                <Text className="text-base font-NunitoExtraBold text-gray-900">
+                  Service Location
+                </Text>
+                <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                  Customer premises / meeting point
+                </Text>
+              </View>
             </View>
 
-            <View className="bg-gray-50 rounded-xl p-3 mb-3">
-              <Text className="text-sm font-NunitoMedium text-gray-800 leading-5">
+            <View className="bg-gray-50/80 rounded-xl p-3.5 mb-3 border border-gray-100">
+              <Text className="text-sm font-NunitoSemiBold text-gray-800 leading-5">
                 {request.service_address || 'No address provided'}
               </Text>
             </View>
 
             {request.service_address && (
-              <View className="flex-row gap-3">
+              <View className="flex-row gap-2.5">
                 <TouchableOpacity
                   onPress={() => openInMaps(request.service_address)}
-                  className="flex-1 flex-row items-center justify-center bg-gray-900 py-3 rounded-xl"
+                  className="flex-1 flex-row items-center justify-center bg-gray-900 py-3 rounded-xl shadow-xs"
                 >
-                  <MapPinIcon size={18} color="#FFFFFF" />
-                  <Text className="text-sm font-NunitoSemiBold text-white ml-2">
-                    View on Map
+                  <MapPinIcon size={16} color="#FFFFFF" />
+                  <Text className="text-xs font-NunitoBold text-white ml-2">
+                    Open in Maps
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={() => copyToClipboard(request.service_address)}
-                  className={`flex-row items-center justify-center ${isCopied ? 'bg-green-100' : 'bg-gray-100'} px-4 py-3 rounded-xl`}
+                  className={`flex-row items-center justify-center ${isCopied ? 'bg-emerald-50 border border-emerald-200' : 'bg-gray-100'} px-4 py-3 rounded-xl`}
                 >
                   {isCopied ? (
-                    <Text className="text-sm font-NunitoSemiBold text-green-700">
+                    <Text className="text-xs font-NunitoBold text-emerald-700">
                       Copied
                     </Text>
                   ) : (
                     <>
-                      <ClipboardDocumentIcon size={18} color="#6B7280" />
-                      <Text className="text-sm font-NunitoSemiBold text-gray-700 ml-2">
+                      <ClipboardDocumentIcon size={16} color="#4B5563" />
+                      <Text className="text-xs font-NunitoBold text-gray-700 ml-1.5">
                         Copy
                       </Text>
                     </>
@@ -864,51 +870,84 @@ const MechanicOrderDetails = () => {
             )}
           </View>
 
-          <OrderTimeline 
-            request={request} 
-            status={status} 
-            formatDateTime={formatDateTime} 
+          <OrderTimeline
+            request={request}
+            status={status}
+            formatDateTime={formatDateTime}
           />
 
           {/* Cost Information */}
-          <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-            <View className="flex-row items-center mb-4">
-              <View className="w-10 h-10 bg-green-100 rounded-full items-center justify-center mr-3">
-                <Text className="text-lg">₦</Text>
+          <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
+            <View className="flex-row items-center justify-between mb-3 pb-3 border-b border-gray-100">
+              <View className="flex-row items-center">
+                <View className="w-10 h-10 bg-emerald-50 rounded-xl items-center justify-center mr-3 border border-emerald-100">
+                  <Text className="text-lg font-NunitoExtraBold text-emerald-700">₦</Text>
+                </View>
+                <View>
+                  <Text className="text-base font-NunitoExtraBold text-gray-900">
+                    Payment & Settlement
+                  </Text>
+                  <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                    Pricing & payout breakdown
+                  </Text>
+                </View>
               </View>
-              <Text className="text-lg font-NunitoBold text-gray-900">
-                Cost Information
-              </Text>
+
+              <View className={`px-2.5 py-1 rounded-full ${
+                (status === 'verify_completed' || request.verify_completed_at)
+                  ? 'bg-emerald-50 border border-emerald-200'
+                  : status === 'completed'
+                  ? 'bg-amber-50 border border-amber-200'
+                  : 'bg-gray-100'
+              }`}>
+                <Text className={`text-[10px] font-NunitoBold uppercase ${
+                  (status === 'verify_completed' || request.verify_completed_at)
+                    ? 'text-emerald-700'
+                    : status === 'completed'
+                    ? 'text-amber-800'
+                    : 'text-gray-600'
+                }`}>
+                  {(status === 'verify_completed' || request.verify_completed_at)
+                    ? 'Settled'
+                    : status === 'completed'
+                    ? 'Review Pending'
+                    : 'Estimated'}
+                </Text>
+              </View>
             </View>
 
-            <View className="bg-green-50 border border-green-200 rounded-xl p-3 mb-3">
-              <Text className="text-xs font-NunitoMedium text-green-700 uppercase tracking-wider">
-                Estimated Cost
+            <View className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3.5 mb-3">
+              <Text className="text-[10px] font-NunitoBold text-emerald-800 uppercase tracking-wider">
+                Total Repair Value
               </Text>
               {request.estimated_cost ? (
-                <Text className="text-2xl font-NunitoExtraBold text-green-700 mt-1">
+                <Text className="text-2xl font-NunitoExtraBold text-emerald-800 mt-1">
                   ₦{parseFloat(request.estimated_cost).toLocaleString()}
                 </Text>
               ) : (
-                <Text className="text-sm font-NunitoBold text-green-600 mt-1">
-                  Awaiting estimate
+                <Text className="text-sm font-NunitoBold text-emerald-700 mt-1">
+                  Awaiting formal diagnostic estimate
                 </Text>
               )}
             </View>
 
-            <View className="bg-gray-100 rounded-xl p-3">
-              <Text className="text-xs font-NunitoMedium text-gray-600 uppercase tracking-wider">
-                Final Amount
+            <View className="bg-gray-50/80 border border-gray-100 rounded-xl p-3">
+              <View className="flex-row items-center mb-1.5">
+                <View className={`px-2 py-0.5 rounded-md mr-2 ${request.payment_method === 'cash' ? 'bg-amber-100' : 'bg-blue-100'}`}>
+                  <Text className={`text-[10px] font-NunitoBold ${request.payment_method === 'cash' ? 'text-amber-800' : 'text-blue-800'}`}>
+                    {request.payment_method === 'cash' ? 'CASH ON DELIVERY' : 'ONLINE (PAYSTACK)'}
+                  </Text>
+                </View>
+              </View>
+              <Text className="text-xs font-NunitoMedium text-gray-600 leading-4">
+                {(status === 'verify_completed' || request.verify_completed_at)
+                  ? (request.payment_method === 'cash'
+                      ? 'Customer paid directly in cash. Platform commission was automatically deducted from your wallet.'
+                      : 'Payment processed securely via Paystack. Net earnings have been credited to your mechanic wallet.')
+                  : status === 'completed'
+                  ? 'Customer is reviewing completed work. Wallet will be credited upon verification.'
+                  : 'Settlement takes place immediately upon customer inspection & OTP completion.'}
               </Text>
-              {request.actual_cost ? (
-                <Text className="text-lg font-NunitoBold text-gray-900 mt-1">
-                  ₦{parseFloat(request.actual_cost).toLocaleString()}
-                </Text>
-              ) : (
-                <Text className="text-sm font-NunitoBold text-gray-500 mt-1">
-                  Not set yet
-                </Text>
-              )}
             </View>
           </View>
 
@@ -929,10 +968,11 @@ const MechanicOrderDetails = () => {
             </View>
           )}
 
-          {/* Bottom spacing */}
-          <View className="h-[80px]" />
+          {/* Bottom spacing for floating actions dock */}
+          <View className="h-[100px]" />
         </View>
       </ScrollView>
+
 
       {/* Action Buttons */}
       <BottomActionButtons

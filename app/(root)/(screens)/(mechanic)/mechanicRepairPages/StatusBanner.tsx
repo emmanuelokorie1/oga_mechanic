@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ClockIcon,
   CheckCircleIcon,
@@ -17,80 +18,126 @@ interface StatusBannerProps {
 }
 
 const StatusBanner: React.FC<StatusBannerProps> = ({ status, request, getStatusLabel }) => {
+  const isVerified = status === 'verify_completed' || !!request?.verify_completed_at;
+
+  const getGradientColors = (): [string, string] => {
+    if (status === 'pending') return ['#FFFBEB', '#FEF3C7'];
+    if (status === 'accepted') return ['#EFF6FF', '#DBEAFE'];
+    if (status === 'in_transit') return ['#EEF2FF', '#E0E7FF'];
+    if (status === 'arrived') return ['#F5F3FF', '#EDE9FE'];
+    if (status === 'in_progress') return ['#FFF7ED', '#FFEDD5'];
+    if (status === 'completed' || status === 'verify_completed') {
+      return isVerified ? ['#ECFDF5', '#D1FAE5'] : ['#EFF6FF', '#DBEAFE'];
+    }
+    if (status === 'cancelled' || status === 'declined') return ['#FEF2F2', '#FEE2E2'];
+    return ['#F9FAFB', '#F3F4F6'];
+  };
+
+  const getBorderColor = (): string => {
+    if (status === 'pending') return 'border-amber-200';
+    if (status === 'accepted') return 'border-blue-200';
+    if (status === 'in_transit') return 'border-indigo-200';
+    if (status === 'arrived') return 'border-purple-200';
+    if (status === 'in_progress') return 'border-orange-200';
+    if (status === 'completed' || status === 'verify_completed') {
+      return isVerified ? 'border-emerald-200' : 'border-blue-200';
+    }
+    if (status === 'cancelled' || status === 'declined') return 'border-red-200';
+    return 'border-gray-200';
+  };
+
+  const getIconWrapperColor = (): string => {
+    if (status === 'pending') return 'bg-amber-100/90 text-amber-700';
+    if (status === 'accepted') return 'bg-blue-100/90 text-blue-700';
+    if (status === 'in_transit') return 'bg-indigo-100/90 text-indigo-700';
+    if (status === 'arrived') return 'bg-purple-100/90 text-purple-700';
+    if (status === 'in_progress') return 'bg-orange-100/90 text-orange-700';
+    if (status === 'completed' || status === 'verify_completed') {
+      return isVerified ? 'bg-emerald-100/90 text-emerald-700' : 'bg-blue-100/90 text-blue-700';
+    }
+    if (status === 'cancelled' || status === 'declined') return 'bg-red-100/90 text-red-700';
+    return 'bg-gray-100 text-gray-700';
+  };
+
+  const getTitleColor = (): string => {
+    if (status === 'pending') return 'text-amber-900';
+    if (status === 'accepted') return 'text-blue-900';
+    if (status === 'in_transit') return 'text-indigo-900';
+    if (status === 'arrived') return 'text-purple-900';
+    if (status === 'in_progress') return 'text-orange-900';
+    if (status === 'completed' || status === 'verify_completed') {
+      return isVerified ? 'text-emerald-900' : 'text-blue-900';
+    }
+    if (status === 'cancelled' || status === 'declined') return 'text-red-900';
+    return 'text-gray-900';
+  };
+
+  const getSubtextColor = (): string => {
+    if (status === 'pending') return 'text-amber-700';
+    if (status === 'accepted') return 'text-blue-700';
+    if (status === 'in_transit') return 'text-indigo-700';
+    if (status === 'arrived') return 'text-purple-700';
+    if (status === 'in_progress') return 'text-orange-700';
+    if (status === 'completed' || status === 'verify_completed') {
+      return isVerified ? 'text-emerald-700' : 'text-blue-700';
+    }
+    if (status === 'cancelled' || status === 'declined') return 'text-red-700';
+    return 'text-gray-600';
+  };
+
   return (
-    <View className={`rounded-2xl p-4 mb-5 ${
-      status === 'pending' ? 'bg-amber-50 border-2 border-amber-200' :
-      status === 'accepted' ? 'bg-blue-50 border-2 border-blue-200' :
-      status === 'in_transit' ? 'bg-indigo-50 border-2 border-indigo-200' :
-      status === 'arrived' ? 'bg-purple-50 border-2 border-purple-200' :
-      status === 'in_progress' ? 'bg-orange-50 border border-orange-200' :
-      (status === 'completed' || status === 'verify_completed') ? 
-          ((status === 'verify_completed' || request?.verify_completed_at) ? 'bg-green-50 border border-green-200' : 'bg-blue-50 border border-blue-200') :
-      status === 'cancelled' || status === 'declined' ? 'bg-red-50 border-2 border-red-200' :
-      'bg-gray-50 border-2 border-gray-200'
-    }`}>
-      <View className="flex-row items-center">
-        <View className={`w-12 h-12 rounded-full items-center justify-center mr-3 ${
-          status === 'pending' ? 'bg-amber-100' :
-          status === 'accepted' ? 'bg-blue-100' :
-          status === 'in_transit' ? 'bg-indigo-100' :
-          status === 'arrived' ? 'bg-purple-100' :
-          status === 'in_progress' ? 'bg-orange-100' :
-          (status === 'completed' || status === 'verify_completed') ? 
-              ((status === 'verify_completed' || request?.verify_completed_at) ? 'bg-green-100' : 'bg-blue-100') :
-          status === 'cancelled' || status === 'declined' ? 'bg-red-100' :
-          'bg-gray-100'
-        }`}>
-          {status === 'pending' && <ClockIcon size={24} color="#D97706" />}
-          {status === 'accepted' && <CheckCircleIcon size={24} color="#2563EB" />}
-          {status === 'in_transit' && <TruckIcon size={24} color="#4F46E5" />}
-          {status === 'arrived' && <MapPinIcon size={24} color="#7C3AED" />}
-          {status === 'in_progress' && <WrenchScrewdriverIcon size={20} color="#EA580C" />}
-          {(status === 'completed' || status === 'verify_completed') && (
-            (status === 'verify_completed' || request?.verify_completed_at) ? 
-            <CheckCircleSolidIcon size={20} color="#16A34A" /> : 
-            <ClockIcon size={20} color="#2563EB" />
-          )}
-          {(status === 'cancelled' || status === 'declined') && <XCircleIcon size={24} color="#DC2626" />}
+    <View className={`rounded-2xl overflow-hidden mb-4 border ${getBorderColor()} shadow-sm`}>
+      <LinearGradient colors={getGradientColors()} className="p-4">
+        <View className="flex-row items-center">
+          <View className={`w-12 h-12 rounded-2xl items-center justify-center mr-3.5 shadow-xs ${getIconWrapperColor().split(' ')[0]}`}>
+            {status === 'pending' && <ClockIcon size={24} color="#D97706" />}
+            {status === 'accepted' && <CheckCircleIcon size={24} color="#2563EB" />}
+            {status === 'in_transit' && <TruckIcon size={24} color="#4F46E5" />}
+            {status === 'arrived' && <MapPinIcon size={24} color="#7C3AED" />}
+            {status === 'in_progress' && <WrenchScrewdriverIcon size={22} color="#EA580C" />}
+            {(status === 'completed' || status === 'verify_completed') && (
+              isVerified ? (
+                <CheckCircleSolidIcon size={24} color="#059669" />
+              ) : (
+                <ClockIcon size={24} color="#2563EB" />
+              )
+            )}
+            {(status === 'cancelled' || status === 'declined') && <XCircleIcon size={24} color="#DC2626" />}
+          </View>
+
+          <View className="flex-1">
+            <View className="flex-row items-center justify-between">
+              <Text className={`text-base font-NunitoExtraBold ${getTitleColor()}`}>
+                {getStatusLabel(status)}
+              </Text>
+              {isVerified && (
+                <View className="bg-emerald-600/10 px-2 py-0.5 rounded-full border border-emerald-600/20">
+                  <Text className="text-[10px] font-NunitoBold text-emerald-700">SETTLED</Text>
+                </View>
+              )}
+            </View>
+
+            <Text className={`text-xs font-NunitoMedium mt-0.5 leading-4 ${getSubtextColor()}`}>
+              {status === 'pending' && 'Waiting for your acceptance or decline response.'}
+              {status === 'accepted' && 'Job accepted. Prepare and navigate to customer.'}
+              {status === 'in_transit' && 'En route to customer location. Location broadcasting active.'}
+              {status === 'arrived' && 'You have arrived. Verify arrival OTP with customer.'}
+              {status === 'in_progress' && 'Repair is underway. Keep work area safe and focused.'}
+              {(status === 'completed' || status === 'verify_completed') &&
+                (isVerified
+                  ? (request?.payment_method === 'cash'
+                      ? 'Verified & Paid in Cash. Platform commission debited from your wallet.'
+                      : 'Verified & Paid Online. Net earnings credited to your wallet.')
+                  : 'Work submitted. Awaiting customer review and payment confirmation.')}
+              {status === 'cancelled' && 'This repair request was cancelled.'}
+              {status === 'declined' && 'You declined this request.'}
+            </Text>
+          </View>
         </View>
-        <View className="flex-1">
-          <Text className={`text-lg font-NunitoBold ${
-            status === 'pending' ? 'text-amber-800' :
-            status === 'accepted' ? 'text-blue-800' :
-            status === 'in_transit' ? 'text-indigo-800' :
-            status === 'arrived' ? 'text-purple-800' :
-            status === 'in_progress' ? 'text-orange-800' :
-            (status === 'completed' || status === 'verify_completed') ? 
-                ((status === 'verify_completed' || request?.verify_completed_at) ? 'text-green-800' : 'text-blue-800') :
-            status === 'cancelled' || status === 'declined' ? 'text-red-800' :
-            'text-gray-800'
-          }`}>
-            {getStatusLabel(status)}
-          </Text>
-          <Text className={`text-sm font-NunitoRegular mt-0.5 ${
-            status === 'pending' ? 'text-amber-600' :
-            status === 'accepted' ? 'text-blue-600' :
-            status === 'in_transit' ? 'text-indigo-600' :
-            status === 'arrived' ? 'text-purple-600' :
-            status === 'in_progress' ? 'text-orange-600' :
-            status === 'completed' ? 'text-green-600' :
-            status === 'cancelled' || status === 'declined' ? 'text-red-600' :
-            'text-gray-600'
-          }`}>
-            {status === 'pending' && 'Waiting for your response'}
-            {status === 'accepted' && 'Head to customer location'}
-            {status === 'in_transit' && 'On your way to customer'}
-            {status === 'arrived' && 'You have reached the customer'}
-            {status === 'in_progress' && 'Working on the repair'}
-            {(status === 'completed' || status === 'verify_completed') && 
-              ((status === 'verify_completed' || request?.verify_completed_at) ? 'The customer has verified this job.' : 'Waiting for the customer to verify completion.')}
-            {status === 'cancelled' && 'This request was cancelled.'}
-            {status === 'declined' && 'You declined this request'}
-          </Text>
-        </View>
-      </View>
+      </LinearGradient>
     </View>
   );
 };
 
 export default StatusBanner;
+

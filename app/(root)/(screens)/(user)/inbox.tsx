@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,9 +26,15 @@ const InboxScreen = () => {
     queryFn: () => communicationsAPI.getChatRooms(),
   });
 
-  // Automatically "trigger the get chat" whenever this screen comes into focus
+  const isInitialLoadRef = useRef(true);
+
+  // Automatically "trigger the get chat" whenever this screen comes into focus (skip initial mount to avoid duplicate calls)
   useFocusEffect(
     useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       refetch();
     }, [refetch])
   );

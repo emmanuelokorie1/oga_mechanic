@@ -95,32 +95,6 @@ export const CustomerArrivalCodeModal: React.FC = () => {
     }
   }, [isVisible]);
 
-  // Active fast-polling while modal is waiting for mechanic verification
-  useEffect(() => {
-    if (!isVisible || !orderId || isVerified) return;
-
-    let isCancelled = false;
-
-    const checkVerification = async () => {
-      try {
-        const res = await mechanicAPI.getRepairRequestDetail(orderId);
-        if (isCancelled) return;
-        const detail = res?.data || res;
-        const status = (detail?.status || '').toLowerCase();
-        if (detail?.is_otp_verified || status === 'in_progress' || status === 'completed') {
-          useArrivalCodeStore.getState().markVerified();
-        }
-      } catch {
-        // Silently catch background polling errors
-      }
-    };
-
-    const interval = setInterval(checkVerification, 6000);
-    return () => {
-      isCancelled = true;
-      clearInterval(interval);
-    };
-  }, [isVisible, orderId, isVerified]);
 
   // Auto-dismiss when verified
   useEffect(() => {

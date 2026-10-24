@@ -166,8 +166,14 @@ const ProductDetail = () => {
     }
   }, [product, isLoading]);
 
+  const isInitialLoadRef = useRef(true);
+
   useFocusEffect(
     useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       if (productId) {
         refetch();
       }

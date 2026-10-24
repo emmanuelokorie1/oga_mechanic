@@ -11,6 +11,8 @@ interface PaymentMethodModalProps {
   onClose: () => void;
   onSelectPayment: (method: string) => void;
   totalAmount: number;
+  cashLabel?: string;
+  cashSubtitle?: string;
 }
 
 const PaymentMethodModal = ({
@@ -18,6 +20,8 @@ const PaymentMethodModal = ({
   onClose,
   onSelectPayment,
   totalAmount,
+  cashLabel,
+  cashSubtitle,
 }: PaymentMethodModalProps) => {
   const [selectedMethod, setSelectedMethod] = useState<string>("online");
 
@@ -94,8 +98,13 @@ const PaymentMethodModal = ({
                 <Text className="text-2xl mr-3 bg-gray-100 p-2 rounded-full">💰</Text>
                 <View>
                   <Text className="text-lg font-NunitoBold text-gray-900">
-                    Cash on Delivery
+                    {cashLabel || "Cash on Delivery"}
                   </Text>
+                  {cashSubtitle ? (
+                    <Text className="text-xs font-NunitoMedium text-gray-500 mt-0.5">
+                      {cashSubtitle}
+                    </Text>
+                  ) : null}
                   <NairaCurrency
                     value={totalAmount}
                     className="text-base text-gray-600"

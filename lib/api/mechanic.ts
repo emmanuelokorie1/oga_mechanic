@@ -78,6 +78,22 @@ export interface ServiceTypesResponse {
   results: ServiceType[];
 }
 
+// In-flight promise map to deduplicate identical concurrent API calls
+const inFlightDetailPromises = new Map<string, Promise<any>>();
+const inFlightGetPromises = new Map<string, Promise<any>>();
+
+const dedupeInFlight = (key: string, fetcher: () => Promise<any>): Promise<any> => {
+  const existing = inFlightGetPromises.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = fetcher().finally(() => {
+    inFlightGetPromises.delete(key);
+  });
+  inFlightGetPromises.set(key, promise);
+  return promise;
+};
+
 // API Functions
 export const mechanicAPI = {
   // Get service types
@@ -167,23 +183,41 @@ export const mechanicAPI = {
 
   // Get repair requests for mechanic
   getRepairRequests: async (status?: string): Promise<any> => {
-    // Use axios instance - it will handle redirects properly (maxRedirects: 1)
-    const params = status ? { status } : {};
-    const response = await api.get(MECHANIC_ENDPOINTS.REPAIR_REQUESTS, { params });
-    return response.data;
+    const key = `repair-requests-${status || 'all'}`;
+    return dedupeInFlight(key, async () => {
+      const params = status ? { status } : {};
+      const response = await api.get(MECHANIC_ENDPOINTS.REPAIR_REQUESTS, { params });
+      return response.data;
+    });
   },
 
   // Get user's repair requests
   getUserRepairRequests: async (status?: string): Promise<any> => {
-    const params = status && status !== 'all' ? { status } : {};
-    const response = await api.get(MECHANIC_ENDPOINTS.REPAIR_REQUESTS, { params });
-    return response.data;
+    const key = `user-repair-requests-${status || 'all'}`;
+    return dedupeInFlight(key, async () => {
+      const params = status && status !== 'all' ? { status } : {};
+      const response = await api.get(MECHANIC_ENDPOINTS.REPAIR_REQUESTS, { params });
+      return response.data;
+    });
   },
 
-  // Get repair request detail by ID
+  // Get repair request detail by ID (deduplicating in-flight calls to prevent duplicate network requests on page load)
   getRepairRequestDetail: async (requestId: string): Promise<any> => {
-    const response = await api.get(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/`);
-    return response.data;
+    if (!requestId) return null;
+    const existing = inFlightDetailPromises.get(requestId);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = api
+      .get(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/`)
+      .then((response) => response.data)
+      .finally(() => {
+        inFlightDetailPromises.delete(requestId);
+      });
+
+    inFlightDetailPromises.set(requestId, promise);
+    return promise;
   },
 
   // Update repair request
@@ -302,8 +336,10 @@ export const mechanicAPI = {
 
   // Get mechanic analytics
   getMechanicAnalytics: async (): Promise<any> => {
-    const response = await api.get(MECHANIC_ENDPOINTS.ANALYTICS);
-    return response.data;
+    return dedupeInFlight('mechanic-analytics', async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.ANALYTICS);
+      return response.data;
+    });
   },
 
   // Verify repair request OTP
@@ -330,12 +366,23 @@ export const mechanicAPI = {
     return response.data;
   },
 
-  // Verify repair completion (from user part)
-  verifyRepairCompletion: async (requestId: string): Promise<any> => {
+  // Verify repair completion (from user part) with optional payment info
+  verifyRepairCompletion: async (
+    requestId: string,
+    paymentData?: { payment_method?: 'online' | 'cash' | string; payment_reference?: string }
+  ): Promise<any> => {
+    const payloadData: any = {
+      status: 'verify_completed',
+    };
+    if (paymentData?.payment_method) {
+      payloadData.payment_method = paymentData.payment_method;
+    }
+    if (paymentData?.payment_reference) {
+      payloadData.payment_reference = paymentData.payment_reference;
+    }
+
     const response = await api.patch(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/`, {
-      data: {
-        status: 'verify_completed',
-      },
+      data: payloadData,
       requestType: 'inbound',
     });
 
@@ -351,6 +398,25 @@ export const mechanicAPI = {
       throw error;
     }
 
+    return response.data;
+  },
+
+  // Initiate payment for a repair request (online gateway)
+  initiateRepairPayment: async (
+    requestId: string,
+    paymentMethod: 'online' | 'cash' = 'online',
+    mobileCallbackUrl?: string
+  ): Promise<{ status: boolean; message?: string; data?: { payment_url?: string; payment_reference?: string; total_amount?: number } }> => {
+    const payload: any = {
+      data: {
+        payment_method: paymentMethod,
+        ...(mobileCallbackUrl && { mobile_callback_url: mobileCallbackUrl }),
+      },
+      requestType: 'inbound',
+    };
+
+    const response = await api.post(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/pay/`, payload);
+    return response.data;
   },
   
   // Register device for push notifications
@@ -362,8 +428,10 @@ export const mechanicAPI = {
   },
 
   getVehicleExpertise: async (): Promise<any> => {
-    const response = await api.get(MECHANIC_ENDPOINTS.VEHICLE_EXPERTISE);
-    return response.data;
+    return dedupeInFlight('vehicle-expertise', async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.VEHICLE_EXPERTISE);
+      return response.data;
+    });
   },
 
   getVehicleMakes: async (): Promise<any[]> => {

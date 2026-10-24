@@ -8,6 +8,7 @@ import BackArrowBtn from "@/components/BackArrowBtn";
 import { routes } from "@/constants/routes";
 import { usePaymentPolling } from "@/hooks/usePayment";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { mechanicAPI } from "@/lib/api/mechanic";
 
 // Payment timeout in milliseconds (5 minutes)
 const PAYMENT_TIMEOUT_MS = 300000;
@@ -24,6 +25,37 @@ const Payment = () => {
   const orderId = params.orderId as string;
   const totalAmount = params.totalAmount as string;
   const paymentReference = params.paymentReference as string;
+  const orderType = params.orderType as string | undefined;
+  const stopPollingRef = useRef<() => void>(() => {});
+
+  // Navigate to result screen with status
+  const navigateToResult = useCallback(async (status: 'success' | 'failed' | 'pending', message: string) => {
+    stopPollingRef.current();
+    
+    // If mechanic order and payment succeeded, ensure completion is verified on backend
+    if (status === 'success' && (orderType === 'mechanic' || orderType === 'repair_request') && orderId) {
+      try {
+        await mechanicAPI.verifyRepairCompletion(orderId, {
+          payment_method: 'online',
+          payment_reference: paymentReference,
+        });
+      } catch (err) {
+        console.warn('Auto-verify mechanic repair completion notice:', err);
+      }
+    }
+
+    router.replace({
+      pathname: "/(root)/(screens)/(user)/payment-result",
+      params: {
+        status,
+        orderId,
+        totalAmount,
+        paymentReference,
+        message,
+        orderType,
+      }
+    });
+  }, [orderId, totalAmount, paymentReference, orderType]);
 
   // Payment polling hook for verification
   const {
@@ -59,20 +91,7 @@ const Payment = () => {
     },
   });
 
-  // Navigate to result screen with status
-  const navigateToResult = useCallback((status: 'success' | 'failed' | 'pending', message: string) => {
-    stopPolling();
-    router.replace({
-      pathname: "/(root)/(screens)/(user)/payment-result",
-      params: {
-        status,
-        orderId,
-        totalAmount,
-        paymentReference,
-        message,
-      }
-    });
-  }, [orderId, totalAmount, paymentReference, stopPolling]);
+  stopPollingRef.current = stopPolling;
 
   // Handle back button press - confirm before leaving payment
   useEffect(() => {

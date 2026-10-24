@@ -213,11 +213,17 @@ const LiveChatTab = ({ isConnected }: { isConnected: boolean }) => {
     queryFn: () => supportAPI.getConversations(),
     staleTime: 0,
     retry: 2,
-    refetchOnMount: true,
+    refetchOnMount: false,
   });
+
+  const isInitialLoadRef = React.useRef(true);
 
   useFocusEffect(
     React.useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       refetch();
     }, [refetch])
   );

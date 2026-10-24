@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
-import { UserIcon, TruckIcon, MapPinIcon } from 'react-native-heroicons/outline';
+import { UserIcon, MapPinIcon } from 'react-native-heroicons/outline';
+import { Ionicons } from '@expo/vector-icons';
 import OgaMapView, { Marker } from '@/components/OgaMapView';
 
 interface OrderMapViewProps {
@@ -15,7 +16,7 @@ const OrderMapView: React.FC<OrderMapViewProps> = ({ status, request, mechanicLo
   }
 
   return (
-    <View className="rounded-2xl overflow-hidden h-64 mb-5 border-2 border-gray-100 shadow-sm">
+    <View className="rounded-2xl overflow-hidden h-64 mb-4 border border-gray-200 relative">
       <OgaMapView
         initialRegion={{
           latitude: request.service_latitude,
@@ -30,8 +31,8 @@ const OrderMapView: React.FC<OrderMapViewProps> = ({ status, request, mechanicLo
           type="user"
           coordinate={{ latitude: request.service_latitude, longitude: request.service_longitude }}
         >
-          <View className="bg-red-500 p-2 rounded-full border-2 border-white shadow-md">
-            <UserIcon size={20} color="#FFFFFF" />
+          <View className="bg-red-600 p-2 rounded-full border-2 border-white shadow-md">
+            <UserIcon size={18} color="#FFFFFF" />
           </View>
         </Marker>
 
@@ -39,15 +40,25 @@ const OrderMapView: React.FC<OrderMapViewProps> = ({ status, request, mechanicLo
         {mechanicLocation && (
           <Marker type="van" coordinate={mechanicLocation}>
             <View className="bg-gray-900 p-2 rounded-full border-2 border-white shadow-md">
-              <TruckIcon size={20} color="#FFFFFF" />
+              <Ionicons name="car-sport" size={18} color="#FFFFFF" />
             </View>
           </Marker>
         )}
       </OgaMapView>
-      <View className="absolute bottom-3 left-3 right-3 bg-white/95 p-3 rounded-lg border border-gray-100 flex-row items-center">
-        <MapPinIcon size={16} color="#6B7280" />
-        <Text className="text-xs font-NunitoMedium text-gray-600 ml-2 flex-1" numberOfLines={1}>
-          Destination: {request.service_address || 'Customer Location'}
+
+      {/* Live tracking badge */}
+      <View className="absolute top-3 left-3 bg-gray-900/90 backdrop-blur-md px-3 py-1.5 rounded-full flex-row items-center shadow-sm">
+        <View className="w-2 h-2 rounded-full bg-emerald-400 mr-2" />
+        <Text className="text-[10px] font-NunitoExtraBold text-white uppercase tracking-wider">
+          {status === 'in_transit' ? 'En Route Live' : 'Destination Pin'}
+        </Text>
+      </View>
+
+      {/* Destination address bar */}
+      <View className="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-gray-100 flex-row items-center shadow-xs">
+        <MapPinIcon size={16} color="#DC2626" />
+        <Text className="text-xs font-NunitoSemiBold text-gray-800 ml-2 flex-1" numberOfLines={1}>
+          {request.service_address || 'Customer Location'}
         </Text>
       </View>
     </View>
@@ -55,3 +66,4 @@ const OrderMapView: React.FC<OrderMapViewProps> = ({ status, request, mechanicLo
 };
 
 export default OrderMapView;
+

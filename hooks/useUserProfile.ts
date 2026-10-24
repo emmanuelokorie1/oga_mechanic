@@ -118,8 +118,12 @@ export const useActiveRoleProfile = () => {
     primaryProfile.data?.data?.current_role;
   const apiRole = typeof activeRoleData === 'object' ? activeRoleData?.name : activeRoleData;
 
-  // Use API role when available; fall back to AsyncStorage seed during the loading window
-  const activeRole = apiRole || storedRole || undefined;
+  const userStoreUser = useUserStore((state) => state.user);
+  const storeRoleData = (userStoreUser as any)?.active_role || (userStoreUser as any)?.user_type || (userStoreUser as any)?.role;
+  const storeRole = typeof storeRoleData === 'object' ? storeRoleData?.name : storeRoleData;
+
+  // Use API role when available; fall back to AsyncStorage seed or userStore during the loading window
+  const activeRole = apiRole || storedRole || storeRole || undefined;
 
   // Role-specific profile flags
   const isVehicleRental = activeRole === 'vehicle_rental';

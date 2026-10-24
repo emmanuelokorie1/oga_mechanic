@@ -1,15 +1,15 @@
-import React, { useRef, useEffect } from 'react'
-import { View, Text, Animated, Easing } from 'react-native'
-import { icons } from '@/constants'
+import React, { useRef, useEffect } from 'react';
+import { View, Text, Animated, Easing } from 'react-native';
+import { icons } from '@/constants';
 
 interface LoadingSpinnerProps {
-  message?: string
-  subMessage?: string
-  size?: 'small' | 'medium' | 'large'
-  showLogo?: boolean
-  logoSize?: number
-  variant?: 'default' | 'overlay' | 'inline'
-  color?: 'primary' | 'white' | 'gray'
+  message?: string;
+  subMessage?: string;
+  size?: 'small' | 'medium' | 'large';
+  showLogo?: boolean;
+  logoSize?: number;
+  variant?: 'default' | 'overlay' | 'inline';
+  color?: 'primary' | 'white' | 'gray';
 }
 
 const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
@@ -23,53 +23,102 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 }) => {
   const spinValue = useRef(new Animated.Value(0)).current;
   const pulseValue = useRef(new Animated.Value(1)).current;
-  const opacityValue = useRef(new Animated.Value(0.6)).current;
+  const glowValue = useRef(new Animated.Value(0.4)).current;
+
+  // Staggered dots animation values
+  const dot1 = useRef(new Animated.Value(0)).current;
+  const dot2 = useRef(new Animated.Value(0)).current;
+  const dot3 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Rotating Ring Animation
-    Animated.loop(
+    // Continuous smooth rotation for outer ring
+    const spinAnim = Animated.loop(
       Animated.timing(spinValue, {
         toValue: 1,
-        duration: 1500,
-        easing: Easing.bezier(0.4, 0, 0.2, 1),
+        duration: 1200,
+        easing: Easing.linear,
         useNativeDriver: true,
       })
-    ).start();
+    );
+    spinAnim.start();
 
-    // Breathing Animation (Scale + Opacity)
-    Animated.loop(
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(pulseValue, {
-            toValue: 1.08,
-            duration: 1000,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseValue, {
-            toValue: 1,
-            duration: 1000,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-        Animated.sequence([
-            Animated.timing(opacityValue, {
-              toValue: 1,
-              duration: 1000,
-              easing: Easing.inOut(Easing.ease),
-              useNativeDriver: true,
-            }),
-            Animated.timing(opacityValue, {
-              toValue: 0.6,
-              duration: 1000,
-              easing: Easing.inOut(Easing.ease),
-              useNativeDriver: true,
-            }),
-          ])
+    // Gentle breathing pulse for core
+    const pulseAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseValue, {
+          toValue: 1.05,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseValue, {
+          toValue: 0.98,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
       ])
-    ).start();
-  }, [spinValue, pulseValue, opacityValue]);
+    );
+    pulseAnim.start();
+
+    // Subtle glow opacity animation
+    const glowAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowValue, {
+          toValue: 0.85,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(glowValue, {
+          toValue: 0.35,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    glowAnim.start();
+
+    // Staggered wave animation for the 3 dots
+    const createDotWave = (dot: Animated.Value, delay: number) => {
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 350,
+            easing: Easing.out(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 0,
+            duration: 350,
+            easing: Easing.in(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.delay(Math.max(0, 600 - delay)),
+        ])
+      );
+    };
+
+    const dot1Anim = createDotWave(dot1, 0);
+    const dot2Anim = createDotWave(dot2, 160);
+    const dot3Anim = createDotWave(dot3, 320);
+
+    dot1Anim.start();
+    dot2Anim.start();
+    dot3Anim.start();
+
+    return () => {
+      spinAnim.stop();
+      pulseAnim.stop();
+      glowAnim.stop();
+      dot1Anim.stop();
+      dot2Anim.stop();
+      dot3Anim.stop();
+    };
+  }, [spinValue, pulseValue, glowValue, dot1, dot2, dot3]);
 
   const spin = spinValue.interpolate({
     inputRange: [0, 1],
@@ -78,15 +127,42 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 
   // Size configurations
   const sizeConfig = {
-    small: { logo: 30, container: 56, text: 'text-sm', subText: 'text-[10px]' },
-    medium: { logo: 44, container: 80, text: 'text-lg', subText: 'text-sm' },
-    large: { logo: 60, container: 110, text: 'text-xl', subText: 'text-base' },
+    small: { logo: 26, container: 52, ring: 64, text: 'text-sm', subText: 'text-xs', dotSize: 'w-1.5 h-1.5' },
+    medium: { logo: 38, container: 74, ring: 90, text: 'text-base', subText: 'text-xs', dotSize: 'w-2 h-2' },
+    large: { logo: 52, container: 100, ring: 120, text: 'text-lg', subText: 'text-sm', dotSize: 'w-2.5 h-2.5' },
   };
 
   const colorConfig = {
-    primary: { bg: 'bg-primary-50', ring: 'border-primary-100', text: 'text-gray-900', subText: 'text-gray-400', spinner: '#D30309' },
-    white: { bg: 'bg-white/10', ring: 'border-white/20', text: 'text-white', subText: 'text-white/60', spinner: '#FFFFFF' },
-    gray: { bg: 'bg-gray-50', ring: 'border-gray-100', text: 'text-gray-800', subText: 'text-gray-500', spinner: '#6B7280' },
+    primary: {
+      track: '#FEE2E2',
+      spinner: '#D30309',
+      glowBg: 'bg-red-500/10',
+      coreBg: 'bg-white',
+      coreBorder: 'border-red-100',
+      text: 'text-gray-900',
+      subText: 'text-gray-500',
+      dotActive: 'bg-red-600',
+    },
+    white: {
+      track: 'rgba(255, 255, 255, 0.15)',
+      spinner: '#FFFFFF',
+      glowBg: 'bg-white/10',
+      coreBg: 'bg-white/20',
+      coreBorder: 'border-white/30',
+      text: 'text-white',
+      subText: 'text-white/80',
+      dotActive: 'bg-white',
+    },
+    gray: {
+      track: '#E5E7EB',
+      spinner: '#374151',
+      glowBg: 'bg-gray-500/10',
+      coreBg: 'bg-white',
+      coreBorder: 'border-gray-200',
+      text: 'text-gray-900',
+      subText: 'text-gray-500',
+      dotActive: 'bg-gray-800',
+    },
   };
 
   const config = sizeConfig[size];
@@ -94,70 +170,116 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 
   // Variant styles
   const containerStyles = {
-    default: 'flex-1 items-center justify-center bg-white',
-    overlay: 'absolute inset-0 items-center justify-center bg-white/90 z-50',
-    inline: 'items-center justify-center py-10',
+    default: 'flex-1 items-center justify-center bg-white px-6',
+    overlay: 'absolute inset-0 items-center justify-center bg-white/90 z-50 px-6 backdrop-blur-sm',
+    inline: 'items-center justify-center py-8 px-4',
   };
+
+  const getDotStyle = (dot: Animated.Value) => ({
+    transform: [
+      {
+        translateY: dot.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, -5],
+        }),
+      },
+      {
+        scale: dot.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.85, 1.2],
+        }),
+      },
+    ],
+    opacity: dot.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0.35, 1],
+    }),
+  });
 
   return (
     <View className={containerStyles[variant]}>
       <View className="items-center">
-        {/* Main Spinner Core */}
-        <View className="relative items-center justify-center mb-6">
-            {/* Animated Outer Ring */}
-            <Animated.View 
-                style={{ 
-                    transform: [{ rotate: spin }],
-                    width: config.container + 8,
-                    height: config.container + 8,
-                }}
-                className="absolute border-2 border-transparent border-t-primary-500 rounded-full"
-            />
-            
-            {/* Pulsing Center Container */}
-            <Animated.View
-                style={{ 
-                    transform: [{ scale: pulseValue }],
-                    width: config.container,
-                    height: config.container,
-                }}
-                className={`rounded-full items-center justify-center ${colors.bg} border border-gray-100 shadow-sm`}
-            >
-                {showLogo && (
-                    <Animated.View style={{ opacity: opacityValue }}>
-                        <icons.logo width={logoSize || config.logo} height={logoSize || config.logo} />
-                    </Animated.View>
-                )}
-            </Animated.View>
+        {/* Core Orbital Spinner */}
+        <View 
+          style={{ width: config.ring + 12, height: config.ring + 12 }}
+          className="items-center justify-center relative mb-5"
+        >
+          {/* Ambient Glow */}
+          <Animated.View
+            style={{
+              width: config.ring + 8,
+              height: config.ring + 8,
+              opacity: glowValue,
+            }}
+            className={`absolute rounded-full ${colors.glowBg}`}
+          />
+
+          {/* Static Track Ring */}
+          <View
+            style={{
+              width: config.ring,
+              height: config.ring,
+              borderColor: colors.track,
+              borderWidth: size === 'small' ? 2.5 : 3.5,
+            }}
+            className="rounded-full"
+          />
+
+          {/* Rotating Spinner Arc */}
+          <Animated.View
+            style={{
+              transform: [{ rotate: spin }],
+              width: config.ring,
+              height: config.ring,
+              borderColor: 'transparent',
+              borderTopColor: colors.spinner,
+              borderRightColor: colors.spinner,
+              borderWidth: size === 'small' ? 2.5 : 3.5,
+            }}
+            className="absolute rounded-full"
+          />
+
+          {/* Pulsing Frosted Center Container */}
+          <Animated.View
+            style={{
+              transform: [{ scale: pulseValue }],
+              width: config.container,
+              height: config.container,
+            }}
+            className={`rounded-full items-center justify-center ${colors.coreBg} border ${colors.coreBorder} shadow-sm shadow-black/5`}
+          >
+            {showLogo && (
+              <icons.logo width={logoSize || config.logo} height={logoSize || config.logo} />
+            )}
+          </Animated.View>
         </View>
 
-        {/* Message Group */}
-        <Animated.View style={{ opacity: opacityValue }} className="items-center px-6">
-            {message && (
-                <Text className={`${config.text} font-NunitoExtraBold ${colors.text} mb-2 text-center tracking-tight`}>
-                    {message}
-                </Text>
-            )}
+        {/* Text Messaging */}
+        {(message || subMessage) && (
+          <View className="items-center px-4 max-w-[280px]">
+            {message ? (
+              <Text className={`${config.text} font-NunitoExtraBold ${colors.text} text-center tracking-tight`}>
+                {message}
+              </Text>
+            ) : null}
 
-            {subMessage && (
-                <Text className={`${config.subText} font-NunitoMedium ${colors.subText} text-center leading-5 max-w-[280px]`}>
-                    {subMessage}
-                </Text>
-            )}
-        </Animated.View>
+            {subMessage ? (
+              <Text className={`${config.subText} font-NunitoMedium ${colors.subText} text-center leading-4 mt-1.5`}>
+                {subMessage}
+              </Text>
+            ) : null}
+          </View>
+        )}
 
-        {/* Fancy Progress Dots */}
-        <View className="flex-row mt-8 space-x-1.5 gap-1.5">
-            {[0, 1, 2].map((i) => (
-                <Animated.View 
-                    key={i}
-                    style={{ 
-                        opacity: opacityValue,
-                        transform: [{ scale: pulseValue }]
-                    }}
-                    className={`w-1.5 h-1.5 rounded-full ${i === 0 ? 'bg-primary-500' : 'bg-gray-200'}`}
-                />
-            ))}
+        {/* Staggered Wave Progress Dots */}
+        <View className="flex-row items-center mt-5 space-x-2 gap-2">
+          {[dot1, dot2, dot3].map((dot, index) => (
+            <Animated.View
+              key={index}
+              style={getDotStyle(dot)}
+              className={`${config.dotSize} rounded-full ${colors.dotActive}`}
+            />
+          ))}
         </View>
       </View>
     </View>
@@ -165,3 +287,4 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 };
 
 export default LoadingSpinner;
+

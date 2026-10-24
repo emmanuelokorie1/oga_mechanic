@@ -18,7 +18,7 @@ export const useArrivalCodeWatcher = () => {
   const { data: userRequestsRes } = useUserRepairRequests(
     undefined, 
     isCustomerRole, 
-    { refetchInterval: isAwaitingVerification ? 8000 : false }
+    { refetchInterval: false }
   );
   const fetchingDetailRef = useRef<Record<string, boolean>>({});
 

@@ -203,7 +203,7 @@ const MechanicEarnings = () => {
               <View className="flex-row items-center justify-center w-full px-6 mb-4">
                 <TouchableOpacity
                   onPress={() => setShowWithdrawModal(true)}
-                  className="flex-row items-center justify-center w-full border border-white/80 rounded-lg py-2.5 active:bg-white/10"
+                  className="flex-row items-center justify-center w-full border border-white/80 rounded-[.4rem] py-2.5 active:bg-white/10"
                   activeOpacity={0.8}
                 >
                   <Text className="text-white font-NunitoBold text-xs">
@@ -215,7 +215,7 @@ const MechanicEarnings = () => {
 
             {/* Summary Cards */}
             <View className="flex-row justify-between my-4">
-              <View className="bg-white p-4 rounded-xl border border-gray-100 w-[48%] shadow-sm">
+              <View className="bg-white p-4 rounded-xl border border-gray-200 w-[48%]">
                 <Text className="text-gray-500 text-xs font-NunitoMedium mb-1">
                   Pending Earnings
                 </Text>
@@ -224,7 +224,7 @@ const MechanicEarnings = () => {
                   className="text-gray-900 text-lg font-NunitoBold"
                 />
               </View>
-              <View className="bg-white p-4 rounded-xl border border-gray-100 w-[48%] shadow-sm">
+              <View className="bg-white p-4 rounded-xl border border-gray-200 w-[48%]">
                 <Text className="text-gray-500 text-xs font-NunitoMedium mb-1">
                   Completed Jobs
                 </Text>

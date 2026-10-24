@@ -6,12 +6,6 @@ import { authEvents } from './authEvents';
 import { Platform } from 'react-native';
 import { secureStorage } from '../utils/secureStorage';
 
-// Force network requests to show up in React Native Debugger / DevTools
-if (__DEV__) {
-  // @ts-ignore
-  global.XMLHttpRequest = global.originalXMLHttpRequest || global.XMLHttpRequest;
-}
-
 // Create axios instance with enhanced security
 const api = axios.create({
   baseURL: BASE_URL,

@@ -10,7 +10,7 @@ import {
   Image,
   Dimensions,
 } from "react-native";
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Services as ServicesData } from "@/constants";
@@ -31,22 +31,22 @@ import { useArrivalCodeStore } from "@/stores/arrivalCodeStore";
 
 // ─── Icon config for service cards ───────────────────────────────────────────
 const SERVICE_ICONS: Record<string, { icon: string }> = {
-  'Find a Mechanic':  { icon: 'car-wrench' },
-  'Buy Spare Parts':  { icon: 'car-cog' },
-  'Buy a Car':        { icon: 'car' },
-  'Vehicle Rental':   { icon: 'car-clock' },
-  'Rent Towing Van':  { icon: 'tow-truck' },
-  'VIN Search':       { icon: 'barcode-scan' },
+  'Find a Mechanic': { icon: 'car-wrench' },
+  'Buy Spare Parts': { icon: 'car-cog' },
+  'Buy a Car': { icon: 'car' },
+  'Vehicle Rental': { icon: 'car-clock' },
+  'Rent Towing Van': { icon: 'tow-truck' },
+  'VIN Search': { icon: 'barcode-scan' },
   'My Repair Orders': { icon: 'file-document-outline' },
-  'Chat Specialist':  { icon: 'chat-processing-outline' },
-  'Service Partner':  { icon: 'handshake-outline' },
+  'Chat Specialist': { icon: 'chat-processing-outline' },
+  'Service Partner': { icon: 'handshake-outline' },
   'Service Provider': { icon: 'handshake-outline' },
 };
 
 // ─── Trust indicators data ───────────────────────────────────────────────────
 const TRUST_ITEMS = [
   { icon: 'shield-check-outline', label: 'Verified Pros' },
-  { icon: 'lock-outline',         label: 'Secure Escrow' },
+  { icon: 'lock-outline', label: 'Secure Escrow' },
   { icon: 'check-decagram-outline', label: 'Warranty' },
 ];
 
@@ -67,7 +67,7 @@ const BRAND_LOGOS: Record<string, string> = {
 const BrandsSection = () => {
   const { width } = Dimensions.get('window');
   // 3.5 ensures 3 items fit perfectly while half of the 4th item peeks out
-  const itemWidth = width / 3.5; 
+  const itemWidth = width / 3.5;
 
   return (
     <View className="mt-4 pt-6 pb-2">
@@ -87,8 +87,8 @@ const BrandsSection = () => {
         {CAR_BRANDS.slice(0, 10).map((brand) => (
           <View key={brand.value} style={{ width: itemWidth, alignItems: 'center', justifyContent: 'center' }}>
             {BRAND_LOGOS[brand.label] ? (
-              <Image 
-                source={{ uri: BRAND_LOGOS[brand.label] }} 
+              <Image
+                source={{ uri: BRAND_LOGOS[brand.label] }}
                 style={{ width: itemWidth * 1, height: 48, resizeMode: 'contain', opacity: 0.8 }}
               />
             ) : (
@@ -104,10 +104,10 @@ const BrandsSection = () => {
 // ─── Trust Indicators Strip ──────────────────────────────────────────────────
 const TrustStrip = () => (
   <View className="mt-4 px-5">
-    <View 
-      style={{ 
-        flexDirection: 'row', 
-        justifyContent: 'space-between', 
+    <View
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
         backgroundColor: '#F8FAFC',
         borderRadius: 12,
@@ -176,22 +176,22 @@ const ServiceCard = ({ item, onPress }: { item: any; onPress: () => void }) => {
       <MaterialCommunityIcons
         name={iconData.icon as any}
         size={100}
-        color="#F8FAFC" 
+        color="#F8FAFC"
         style={{
           position: 'absolute',
           right: -15,
-          top: -15, 
+          top: -15,
           transform: [{ rotate: '-10deg' }],
         }}
       />
 
       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-        <View style={{ 
-          width: 48, 
-          height: 48, 
-          borderRadius: 14, 
-          backgroundColor: '#FFF1F2', 
-          alignItems: 'center', 
+        <View style={{
+          width: 48,
+          height: 48,
+          borderRadius: 14,
+          backgroundColor: '#FFF1F2',
+          alignItems: 'center',
           justifyContent: 'center',
           marginRight: 16
         }}>
@@ -248,9 +248,15 @@ const Home = () => {
   const { data: homeProducts, refetch: refetchHomeProducts } = useHomeProducts();
   const { data: activeBiddingRes, refetch: refetchActiveBidding } = useActiveBiddingProducts();
 
-  // Refresh user repair requests when user returns to home screen
+  const isInitialLoadRef = useRef(true);
+
+  // Refresh user repair requests when user returns to home screen (skip initial mount)
   useFocusEffect(
     useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] });
     }, [queryClient])
   );
@@ -339,7 +345,7 @@ const Home = () => {
         }
       >
         <BiddingCarousel onFallbackChange={setIsMechanicCardShowing} />
-        
+
         <TrustStrip />
 
         {/* Section Header */}
@@ -412,7 +418,7 @@ const Home = () => {
       <SwitchUserModal
         isVisible={isSwitchRoleVisible}
         onClose={() => setIsSwitchRoleVisible(false)}
-        onSwitchUser={() => {}}
+        onSwitchUser={() => { }}
       />
 
       {/* VIN Search Modal */}

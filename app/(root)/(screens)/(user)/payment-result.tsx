@@ -248,15 +248,33 @@ const PaymentResult = () => {
   const isPending = resolvedKey === "pending";
   const isVerifyingState = resolvedKey === "verifying";
 
+  const isMechanicOrder = params?.orderType === 'mechanic' || params?.orderType === 'repair_request';
+
   const handleContinue = () => {
+    if (isMechanicOrder) {
+      router.replace({
+        pathname: routes.trackMechanicOrder,
+        params: { orderId: orderId || (params?.orderId as string) }
+      });
+      return;
+    }
     if (isSuccess) router.replace(routes?.home);
     else router.replace(routes?.cart);
   };
 
-  const handleViewOrders = () => router.replace({
-    pathname: routes?.orderConfirmation,
-    params: { id: orderId, totalAmount }
-  });
+  const handleViewOrders = () => {
+    if (isMechanicOrder) {
+      router.replace({
+        pathname: routes.trackMechanicOrder,
+        params: { orderId: orderId || (params?.orderId as string) }
+      });
+      return;
+    }
+    router.replace({
+      pathname: routes?.orderConfirmation,
+      params: { id: orderId, totalAmount }
+    });
+  };
 
   // Intercept Android hardware back press so it goes to Home or Cart instead of gateway/checkout
   useEffect(() => {
@@ -429,7 +447,7 @@ const PaymentResult = () => {
                 },
               ]}
             >
-              {isSuccess && (
+              {isSuccess && !isMechanicOrder && (
                 <TouchableOpacity
                   onPress={handleViewOrders}
                   style={styles.btnOutline}
@@ -450,7 +468,11 @@ const PaymentResult = () => {
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                 >
-                  <Text style={styles.btnPrimaryText}>{cfg.ctaPrimary}</Text>
+                  <Text style={styles.btnPrimaryText}>
+                    {isMechanicOrder
+                      ? (isSuccess ? "Return to Order & Review" : "Back to Repair Order")
+                      : cfg.ctaPrimary}
+                  </Text>
                 </LinearGradient>
               </TouchableOpacity>
 

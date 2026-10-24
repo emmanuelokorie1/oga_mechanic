@@ -87,9 +87,15 @@ const MechanicOrder = () => {
   const refetchRequestsRef = useRef(refetchRequests);
   refetchRequestsRef.current = refetchRequests;
 
-  // Auto-refresh once when tab comes into focus
+  const isInitialLoadRef = useRef(true);
+
+  // Auto-refresh once when returning to this tab (skip initial mount to avoid duplicate call)
   useFocusEffect(
     useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       refetchRequestsRef.current();
     }, [])
   );

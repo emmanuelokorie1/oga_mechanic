@@ -306,9 +306,15 @@ const MechanicHome = () => {
   const refetchExpertiseRef = useRef(refetchExpertise);
   refetchExpertiseRef.current = refetchExpertise;
 
-  // Auto-refresh requests & analytics once when returning to this tab
+  const isInitialLoadRef = useRef(true);
+
+  // Auto-refresh requests & analytics once when returning to this tab (skip initial mount to avoid duplicate calls)
   useFocusEffect(
     useCallback(() => {
+      if (isInitialLoadRef.current) {
+        isInitialLoadRef.current = false;
+        return;
+      }
       refetchRequestsRef.current();
       refetchAnalyticsRef.current();
       refetchExpertiseRef.current();
@@ -317,8 +323,12 @@ const MechanicHome = () => {
 
   // Auto-refresh when bringing the app to foreground from background/sleep
   useEffect(() => {
+    let wasBackground = false;
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active') {
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        wasBackground = true;
+      } else if (nextAppState === 'active' && wasBackground) {
+        wasBackground = false;
         refetchRequestsRef.current();
         refetchAnalyticsRef.current();
         refetchExpertiseRef.current();

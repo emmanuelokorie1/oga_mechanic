@@ -1,5 +1,4 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useIsFocused } from 'expo-router/react-navigation';
 import { mechanicAPI } from '@/lib/api/mechanic';
 import { useUserStore } from '@/stores/userStore';
 
@@ -18,7 +17,7 @@ export const useRepairRequests = (
     staleTime: 60 * 1000, // 60s cache freshness prevents repeated spam
     gcTime: 5 * 60 * 1000,
     retry: 1,
-    refetchOnMount: true,
+    refetchOnMount: false,
     refetchOnWindowFocus: false, // Prevent focus storm
     refetchOnReconnect: true,
     refetchInterval: options?.refetchInterval ?? false,
@@ -37,7 +36,7 @@ export const useMechanicAnalytics = (enabled: boolean = true) => {
     staleTime: 60 * 1000, // 60s cache freshness
     gcTime: 10 * 60 * 1000,
     retry: 1,
-    refetchOnMount: true,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     networkMode: 'online',
@@ -92,7 +91,7 @@ export const useUserRepairRequests = (
     gcTime: 5 * 60 * 1000, // 5 minutes
     retry: 1,
     placeholderData: (previousData) => previousData,
-    refetchOnMount: true,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     refetchInterval: options?.refetchInterval ?? false,
@@ -103,36 +102,25 @@ export const useUserRepairRequests = (
 // Hook to fetch repair request detail by ID with smart status-aware polling
 export const useRepairRequestDetail = (requestId: string | undefined, pollInterval?: number) => {
   const token = useUserStore((state) => state.accessToken);
-  const isFocused = useIsFocused();
 
   return useQuery({
     queryKey: ['repair-request', requestId],
     queryFn: () => mechanicAPI.getRepairRequestDetail(requestId!),
-    enabled: !!requestId && !!token && isFocused,
+    enabled: !!requestId && !!token,
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     retry: 1,
-    refetchOnMount: true,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: true,
+    refetchOnReconnect: false,
     refetchInterval: (query) => {
-      // If the screen is not currently visible/focused (e.g. user pushed Chat, Settings, etc.), STOP ALL POLLING!
-      if (!token || !isFocused) return false;
-
-      // If caller explicitly configured an interval
+      // If caller explicitly configured an interval, honor it; otherwise disable polling in favor of WebSockets
       if (pollInterval !== undefined) {
         return pollInterval > 0 ? pollInterval : false;
       }
 
-      // Smart status-based polling:
-      const data = query.state.data as any;
-      const status = (data?.data?.status || data?.status || '').toLowerCase();
-      
-      // Live GPS coordinate tracking for map while mechanic is actively traveling to customer:
-      if (status === 'in_transit') return 8000;
-      
-      // All other statuses (pending, accepted, arrived, in_progress, completed, verified)
-      // are delivered instantly via WebSocket events. No polling spam!
+      // WebSocket events ('repair-request-updated', 'repair_in_transit', etc.)
+      // handle real-time sync without polling the endpoint every interval.
       return false;
     },
     networkMode: 'online',
@@ -207,19 +195,48 @@ export const useVerifyRepairRequestOtp = () => {
   });
 };
 
+export interface VerifyRepairCompletionArgs {
+  requestId: string;
+  paymentData?: {
+    payment_method?: 'online' | 'cash' | string;
+    payment_reference?: string;
+  };
+}
+
 // Hook to verify repair completion (from user part)
 export const useVerifyRepairCompletion = () => {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (requestId: string) => mechanicAPI.verifyRepairCompletion(requestId),
-    onSuccess: (_, requestId) => {
+    mutationFn: (args: string | VerifyRepairCompletionArgs) => {
+      if (typeof args === 'string') {
+        return mechanicAPI.verifyRepairCompletion(args);
+      }
+      return mechanicAPI.verifyRepairCompletion(args.requestId, args.paymentData);
+    },
+    onSuccess: (_, args) => {
+      const requestId = typeof args === 'string' ? args : args.requestId;
       // Invalidate and refetch all related repair request queries
       queryClient.invalidateQueries({ queryKey: ['mechanic', 'repair-requests'] });
       queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] });
       queryClient.invalidateQueries({ queryKey: ['repair-request', requestId] });
       queryClient.invalidateQueries({ queryKey: ['mechanic', 'analytics'] });
     },
+  });
+};
+
+// Hook to initiate payment for repair request
+export const useInitiateRepairPayment = () => {
+  return useMutation({
+    mutationFn: ({
+      requestId,
+      paymentMethod,
+      mobileCallbackUrl,
+    }: {
+      requestId: string;
+      paymentMethod: 'online' | 'cash';
+      mobileCallbackUrl?: string;
+    }) => mechanicAPI.initiateRepairPayment(requestId, paymentMethod, mobileCallbackUrl),
   });
 };
 
