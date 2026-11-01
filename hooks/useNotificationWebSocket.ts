@@ -5,6 +5,7 @@ import useWebSocket, { WebSocketMessage } from './useWebSocket';
 import { scheduleGenericNotification, scheduleSuccessNotification, formatBrandedNotificationCopy } from '../services/notificationService';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { useArrivalCodeStore } from '@/stores/arrivalCodeStore';
+import { useRepairCompletionStore } from '@/stores/repairCompletionStore';
 import { mechanicAPI } from '@/lib/api/mechanic';
 import { userProfileKeys, useActiveRoleProfile } from './useUserProfile';
 import { useProfileStore } from './useProfileStore';
@@ -55,7 +56,7 @@ export const useNotificationWebSocket = ({
   triggerPush = false,
 }: UseNotificationWebSocketOptions) => {
   const queryClient = useQueryClient();
-  const { isMechanic } = useActiveRoleProfile();
+  const { isMechanic, isMerchant, isVehicleRental } = useActiveRoleProfile();
 
   const isUuidLike = (val?: string | null): boolean => {
     if (!val) return false;
@@ -255,15 +256,29 @@ export const useNotificationWebSocket = ({
     const orderId = extractOrderId(data);
 
     const VALID_STATUSES = ['pending', 'accepted', 'in_transit', 'arrived', 'in_progress', 'completed', 'verified', 'verify_completed', 'cancelled', 'declined'];
+    // Lifecycle order — used to ignore late/out-of-order events that would move a job backwards
+    const STATUS_RANK: Record<string, number> = {
+      pending: 0, accepted: 1, in_transit: 2, arrived: 3, in_progress: 4,
+      completed: 5, verified: 6, verify_completed: 6,
+    };
+    const TERMINAL_STATUSES = ['cancelled', 'declined'];
 
-    if (inferredStatus && VALID_STATUSES.includes(inferredStatus)) {
-      console.log(`⚡ [invalidateRepairCaches] Optimistically updating repair cache with status '${inferredStatus}'`);
-      queryClient.setQueriesData({ queryKey: ['repair-request'] }, (oldData: any) => {
+    if (orderId && inferredStatus && VALID_STATUSES.includes(inferredStatus)) {
+      queryClient.setQueryData(['repair-request', String(orderId)], (oldData: any) => {
         if (!oldData) return oldData;
-        if (oldData.data && typeof oldData.data === 'object') {
-          return { ...oldData, data: { ...oldData.data, status: inferredStatus } };
-        }
-        return { ...oldData, status: inferredStatus };
+        const target = oldData.data && typeof oldData.data === 'object' ? oldData.data : oldData;
+        const current = target?.status;
+        const isDowngrade =
+          !TERMINAL_STATUSES.includes(inferredStatus) &&
+          current in STATUS_RANK &&
+          inferredStatus in STATUS_RANK &&
+          STATUS_RANK[inferredStatus] < STATUS_RANK[current];
+        if (isDowngrade || TERMINAL_STATUSES.includes(current)) return oldData;
+
+        console.log(`⚡ [invalidateRepairCaches] Optimistically updating repair ${orderId}: '${current}' → '${inferredStatus}'`);
+        return oldData.data && typeof oldData.data === 'object'
+          ? { ...oldData, data: { ...oldData.data, status: inferredStatus } }
+          : { ...oldData, status: inferredStatus };
       });
     }
 
@@ -517,17 +532,15 @@ export const useNotificationWebSocket = ({
     const isCustomerVerifying = !isMechanic && (status === 'verify_completed' || status === 'verified');
 
     if (!isCustomerVerifying) {
-      useNotificationStore.getState().showNotification(
-        title,
-        message,
-        (status === 'verify_completed' || status === 'verified') ? 'success' : 'order',
-        bannerPayload
-      );
-      Toast.show({
-        type: (status === 'verify_completed' || status === 'verified') ? 'success' : 'info',
-        text1: title,
-        text2: message,
-      });
+      const bannerKey = `${orderId || ''}-${status || ''}-${title}`;
+      if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 2500)) {
+        useNotificationStore.getState().showNotification(
+          title,
+          message,
+          (status === 'verify_completed' || status === 'verified') ? 'success' : 'order',
+          bannerPayload
+        );
+      }
     }
 
     // 5. Trigger Arrival Code Modal for Customer when mechanic arrives
@@ -562,6 +575,65 @@ export const useNotificationWebSocket = ({
       (data as any)?.is_otp_verified
     ) {
       useArrivalCodeStore.getState().markVerified();
+
+      // Trigger Repair Completed Prompt Modal for Customer
+      const isCompletedEvent =
+        !isMechanic &&
+        orderId &&
+        (status === 'completed' ||
+          title?.toLowerCase().includes('completed') ||
+          message?.toLowerCase().includes('finished the repair'));
+
+      if (isCompletedEvent) {
+        const rawOrder = data?.order || data?.data || data;
+        const vehicleSummary = [
+          rawOrder?.vehicle_year,
+          rawOrder?.vehicle_make,
+          rawOrder?.vehicle_model,
+        ].filter(Boolean).join(' ') || rawOrder?.vehicle_name;
+
+        const totalAmount = rawOrder?.total_amount || rawOrder?.estimated_cost || rawOrder?.actual_cost;
+        const mechanicName = data?.mechanic_name || (data?.mechanic?.first_name ? `${data.mechanic.first_name} ${data.mechanic.last_name || ''}`.trim() : undefined);
+
+        if (!totalAmount || !vehicleSummary) {
+          mechanicAPI.getRepairRequestDetail(String(orderId)).then((res: any) => {
+            const detail = res?.data || res;
+            const detVehicle = [
+              detail?.vehicle_year,
+              detail?.vehicle_make,
+              detail?.vehicle_model,
+            ].filter(Boolean).join(' ') || detail?.vehicle_name || vehicleSummary;
+            const detAmount = detail?.total_amount || detail?.estimated_cost || detail?.actual_cost || totalAmount;
+            const detMech = detail?.mechanic ? `${detail.mechanic.first_name || ''} ${detail.mechanic.last_name || ''}`.trim() : mechanicName;
+            useRepairCompletionStore.getState().showCompletionModal({
+              orderId: String(orderId),
+              mechanicName: detMech || 'Specialist Mechanic',
+              mechanicPhone: detail?.mechanic?.phone_number || data?.mechanic_phone,
+              vehicleSummary: detVehicle,
+              totalAmount: detAmount,
+              problemResolutions: detail?.problem_resolutions || rawOrder?.problem_resolutions || [],
+            });
+          }).catch(() => {
+            useRepairCompletionStore.getState().showCompletionModal({
+              orderId: String(orderId),
+              mechanicName: mechanicName || 'Specialist Mechanic',
+              mechanicPhone: data?.mechanic_phone || data?.mechanic?.phone_number,
+              vehicleSummary,
+              totalAmount,
+              problemResolutions: rawOrder?.problem_resolutions || [],
+            });
+          });
+        } else {
+          useRepairCompletionStore.getState().showCompletionModal({
+            orderId: String(orderId),
+            mechanicName: mechanicName || 'Specialist Mechanic',
+            mechanicPhone: data?.mechanic_phone || data?.mechanic?.phone_number,
+            vehicleSummary,
+            totalAmount,
+            problemResolutions: rawOrder?.problem_resolutions || [],
+          });
+        }
+      }
     }
 
     if (triggerPush) {
@@ -575,16 +647,16 @@ export const useNotificationWebSocket = ({
 
   const eventHandlers = useMemo(() => ({
 
-    // ── New Order Events (All backend naming conventions) ─────────────────────
+    // ── New Order Events (Strictly role-guarded to active mechanics) ──────────
     new_repair_request: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -592,13 +664,13 @@ export const useNotificationWebSocket = ({
 
     'new-repair-request': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -606,13 +678,13 @@ export const useNotificationWebSocket = ({
 
     new_repair: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -620,13 +692,13 @@ export const useNotificationWebSocket = ({
 
     'new-repair': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -634,13 +706,13 @@ export const useNotificationWebSocket = ({
 
     repair_request: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -648,13 +720,13 @@ export const useNotificationWebSocket = ({
 
     'repair-request': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -662,13 +734,13 @@ export const useNotificationWebSocket = ({
 
     mechanic_request: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -676,13 +748,13 @@ export const useNotificationWebSocket = ({
 
     'mechanic-request': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -690,13 +762,13 @@ export const useNotificationWebSocket = ({
 
     new_mechanic_request: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -704,13 +776,13 @@ export const useNotificationWebSocket = ({
 
     'new-mechanic-request': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -718,13 +790,13 @@ export const useNotificationWebSocket = ({
 
     repair_created: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -732,13 +804,13 @@ export const useNotificationWebSocket = ({
 
     'repair-created': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -746,13 +818,13 @@ export const useNotificationWebSocket = ({
 
     request_created: (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -760,13 +832,69 @@ export const useNotificationWebSocket = ({
 
     'request-created': (data: WebSocketMessage) => {
       invalidateRepairCaches(data);
+      if (!isMechanic) return;
       const orderPayload = resolveOrderPayload(data);
       if (onNewOrder) onNewOrder(orderPayload);
       playDebouncedMechanicSound();
       const notifData = data.notification || data.data || data;
       const title = notifData?.title || 'New Repair Request';
       const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
-      // Toast suppressed: NewOrderBanner modal presents incoming requests directly
+      if (triggerPush) {
+        scheduleGenericNotification(title, message, notifData);
+      }
+    },
+
+    repair_broadcast: (data: WebSocketMessage) => {
+      invalidateRepairCaches(data);
+      if (!isMechanic) return;
+      const orderPayload = resolveOrderPayload(data);
+      if (onNewOrder) onNewOrder(orderPayload);
+      playDebouncedMechanicSound();
+      const notifData = data.notification || data.data || data;
+      const title = notifData?.title || 'New Repair Request';
+      const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
+      if (triggerPush) {
+        scheduleGenericNotification(title, message, notifData);
+      }
+    },
+
+    'repair-broadcast': (data: WebSocketMessage) => {
+      invalidateRepairCaches(data);
+      if (!isMechanic) return;
+      const orderPayload = resolveOrderPayload(data);
+      if (onNewOrder) onNewOrder(orderPayload);
+      playDebouncedMechanicSound();
+      const notifData = data.notification || data.data || data;
+      const title = notifData?.title || 'New Repair Request';
+      const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
+      if (triggerPush) {
+        scheduleGenericNotification(title, message, notifData);
+      }
+    },
+
+    repair_request_broadcast: (data: WebSocketMessage) => {
+      invalidateRepairCaches(data);
+      if (!isMechanic) return;
+      const orderPayload = resolveOrderPayload(data);
+      if (onNewOrder) onNewOrder(orderPayload);
+      playDebouncedMechanicSound();
+      const notifData = data.notification || data.data || data;
+      const title = notifData?.title || 'New Repair Request';
+      const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
+      if (triggerPush) {
+        scheduleGenericNotification(title, message, notifData);
+      }
+    },
+
+    'repair-request-broadcast': (data: WebSocketMessage) => {
+      invalidateRepairCaches(data);
+      if (!isMechanic) return;
+      const orderPayload = resolveOrderPayload(data);
+      if (onNewOrder) onNewOrder(orderPayload);
+      playDebouncedMechanicSound();
+      const notifData = data.notification || data.data || data;
+      const title = notifData?.title || 'New Repair Request';
+      const message = notifData?.message || notifData?.body || 'You have a new mechanic order nearby!';
       if (triggerPush) {
         scheduleGenericNotification(title, message, notifData);
       }
@@ -775,42 +903,59 @@ export const useNotificationWebSocket = ({
     new_order: (data: WebSocketMessage) => {
       if (isMechanic) {
         invalidateRepairCaches(data);
-      } else {
+        const orderPayload = resolveOrderPayload(data);
+        if (onNewOrder) onNewOrder(orderPayload);
+        playDebouncedMechanicSound();
+        const notifData = data.notification || data.data || data;
+        if (triggerPush) {
+          scheduleGenericNotification(notifData?.title || 'New Repair Request', notifData?.message || 'You have a new mechanic order nearby!', notifData);
+        }
+      } else if (isMerchant || isVehicleRental) {
         invalidateOrderCaches(data);
-      }
-      const orderPayload = resolveOrderPayload(data);
-      if (onNewOrder) onNewOrder(orderPayload);
-      playDebouncedMechanicSound();
-      const notifData = data.notification || data.data || data;
-      const title = notifData?.title || 'New Order';
-      const message = notifData?.message || notifData?.body || 'A new order has been placed.';
-      // Toast suppressed when onNewOrder modal handler is active
-      if (!onNewOrder) {
-        useNotificationStore.getState().showNotification(title, message, 'order', notifData);
-      }
-      if (triggerPush) {
-        scheduleGenericNotification(title, message, notifData);
+        const orderPayload = resolveOrderPayload(data);
+        if (onNewOrder) onNewOrder(orderPayload);
+        playDebouncedMechanicSound();
+        const notifData = data.notification || data.data || data;
+        const title = notifData?.title || 'New Order';
+        const message = notifData?.message || notifData?.body || 'A new order has been placed.';
+        if (!onNewOrder) {
+          useNotificationStore.getState().showNotification(title, message, 'order', notifData);
+        }
+        if (triggerPush) {
+          scheduleGenericNotification(title, message, notifData);
+        }
+      } else {
+        // Primary user / Customer: silently invalidate caches without dispatching incoming seller/mechanic orders
+        invalidateOrderCaches(data);
       }
     },
 
     'new-order': (data: WebSocketMessage) => {
       if (isMechanic) {
         invalidateRepairCaches(data);
+        const orderPayload = resolveOrderPayload(data);
+        if (onNewOrder) onNewOrder(orderPayload);
+        playDebouncedMechanicSound();
+        const notifData = data.notification || data.data || data;
+        if (triggerPush) {
+          scheduleGenericNotification(notifData?.title || 'New Repair Request', notifData?.message || 'You have a new mechanic order nearby!', notifData);
+        }
+      } else if (isMerchant || isVehicleRental) {
+        invalidateOrderCaches(data);
+        const orderPayload = resolveOrderPayload(data);
+        if (onNewOrder) onNewOrder(orderPayload);
+        playDebouncedMechanicSound();
+        const notifData = data.notification || data.data || data;
+        const title = notifData?.title || 'New Order';
+        const message = notifData?.message || notifData?.body || 'A new order has been placed.';
+        if (!onNewOrder) {
+          useNotificationStore.getState().showNotification(title, message, 'order', notifData);
+        }
+        if (triggerPush) {
+          scheduleGenericNotification(title, message, notifData);
+        }
       } else {
         invalidateOrderCaches(data);
-      }
-      const orderPayload = resolveOrderPayload(data);
-      if (onNewOrder) onNewOrder(orderPayload);
-      playDebouncedMechanicSound();
-      const notifData = data.notification || data.data || data;
-      const title = notifData?.title || 'New Order';
-      const message = notifData?.message || notifData?.body || 'A new order has been placed.';
-      // Toast suppressed when onNewOrder modal handler is active
-      if (!onNewOrder) {
-        useNotificationStore.getState().showNotification(title, message, 'order', notifData);
-      }
-      if (triggerPush) {
-        scheduleGenericNotification(title, message, notifData);
       }
     },
 
@@ -1102,11 +1247,14 @@ export const useNotificationWebSocket = ({
 
         if (isRepair) {
           invalidateRepairCaches(notifData);
-          if (isNewDispatch && isMechanic) {
-            playDebouncedMechanicSound();
-            if (onNewOrder) {
-              onNewOrder(resolveOrderPayload(notifData));
+          if (isNewDispatch) {
+            if (isMechanic) {
+              playDebouncedMechanicSound();
+              if (onNewOrder) {
+                onNewOrder(resolveOrderPayload(notifData));
+              }
             }
+            // For non-mechanics (customers), do NOT play any sound for new mechanic dispatch broadcasts
           } else {
             playGeneralNotificationSound();
           }
@@ -1128,7 +1276,10 @@ export const useNotificationWebSocket = ({
         }
 
         if (triggerPush) {
-          if (type === 'success' || isProfileUpdate || isMechanic) {
+          // Do NOT send push notifications for new mechanic job dispatches to non-mechanics!
+          if (isRepair && isNewDispatch && !isMechanic) {
+            // Suppress push
+          } else if (type === 'success' || isProfileUpdate || isMechanic) {
             scheduleSuccessNotification(title, message, notifData);
           } else {
             scheduleGenericNotification(title, message, notifData);
@@ -1142,19 +1293,51 @@ export const useNotificationWebSocket = ({
             rawMessage.toLowerCase().includes('verify_completed') ||
             title.toLowerCase().includes('verified'));
 
-        // Show banner notification & Toast for all updates (suppressing ONLY new incoming request modals for mechanics)
-        if (!(isRepair && isNewDispatch && isMechanic) && !isCustomerVerifying) {
-          useNotificationStore.getState().showNotification(
-            title,
-            message,
-            isChat ? 'chat' : (type === 'success' || isProfileUpdate || isMechanic) ? 'success' : 'order',
-            { ...notifData, related_object_id: orderId, status: resolvedStatus }
-          );
-          Toast.show({
-            type: (type === 'success' || isProfileUpdate || resolvedStatus === 'verify_completed') ? 'success' : 'info',
-            text1: title,
-            text2: message,
-          });
+        // Suppress incoming mechanic job dispatch from becoming a generic banner/toast:
+        // - For mechanics: NewOrderBanner modal presents the incoming request.
+        // - For customers/non-mechanics: they should never see mechanic job dispatch banners!
+        const shouldSuppressBanner =
+          (isRepair && isNewDispatch) ||
+          isCustomerVerifying;
+
+        if (!shouldSuppressBanner) {
+          const bannerKey = `${orderId || ''}-${type || ''}-${title}`;
+          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 2500)) {
+            useNotificationStore.getState().showNotification(
+              title,
+              message,
+              isChat ? 'chat' : (type === 'success' || isProfileUpdate || isMechanic) ? 'success' : 'order',
+              { ...notifData, related_object_id: orderId, status: resolvedStatus }
+            );
+          }
+
+          // Trigger Repair Completed Prompt Modal for Customer on notification
+          const isCompletedNotif =
+            !isMechanic &&
+            orderId &&
+            (resolvedStatus === 'completed' ||
+              title.toLowerCase().includes('completed') ||
+              message.toLowerCase().includes('finished the repair'));
+
+          if (isCompletedNotif) {
+            const rawOrder = notifData?.order || notifData?.data || notifData;
+            const vehicleSummary = [
+              rawOrder?.vehicle_year,
+              rawOrder?.vehicle_make,
+              rawOrder?.vehicle_model,
+            ].filter(Boolean).join(' ') || rawOrder?.vehicle_name;
+            const totalAmount = rawOrder?.total_amount || rawOrder?.estimated_cost || rawOrder?.actual_cost;
+            const mechanicName = notifData?.mechanic_name || (notifData?.mechanic?.first_name ? `${notifData.mechanic.first_name} ${notifData.mechanic.last_name || ''}`.trim() : undefined);
+
+            useRepairCompletionStore.getState().showCompletionModal({
+              orderId: String(orderId),
+              mechanicName: mechanicName || 'Specialist Mechanic',
+              mechanicPhone: notifData?.mechanic_phone || notifData?.mechanic?.phone_number,
+              vehicleSummary,
+              totalAmount,
+              problemResolutions: rawOrder?.problem_resolutions || [],
+            });
+          }
         }
       }
     },
@@ -1196,11 +1379,14 @@ export const useNotificationWebSocket = ({
 
         if (isRepair) {
           invalidateRepairCaches(notifData);
-          if (isNewDispatch && isMechanic) {
-            playDebouncedMechanicSound();
-            if (onNewOrder) {
-              onNewOrder(resolveOrderPayload(notifData));
+          if (isNewDispatch) {
+            if (isMechanic) {
+              playDebouncedMechanicSound();
+              if (onNewOrder) {
+                onNewOrder(resolveOrderPayload(notifData));
+              }
             }
+            // For non-mechanics (customers), do NOT play any sound for new mechanic dispatch broadcasts
           } else {
             playGeneralNotificationSound();
           }
@@ -1222,7 +1408,10 @@ export const useNotificationWebSocket = ({
         }
 
         if (triggerPush) {
-          if (type === 'success' || isProfileUpdate || isMechanic) {
+          // Do NOT send push notifications for new mechanic job dispatches to non-mechanics!
+          if (isRepair && isNewDispatch && !isMechanic) {
+            // Suppress push
+          } else if (type === 'success' || isProfileUpdate || isMechanic) {
             scheduleSuccessNotification(title, message, notifData);
           } else {
             scheduleGenericNotification(title, message, notifData);
@@ -1236,19 +1425,51 @@ export const useNotificationWebSocket = ({
             rawMessage.toLowerCase().includes('verify_completed') ||
             title.toLowerCase().includes('verified'));
 
-        // Show banner notification & Toast for all updates (suppressing ONLY new incoming request modals for mechanics)
-        if (!(isRepair && isNewDispatch && isMechanic) && !isCustomerVerifying) {
-          useNotificationStore.getState().showNotification(
-            title,
-            message,
-            isChat ? 'chat' : (type === 'success' || isProfileUpdate || isMechanic) ? 'success' : 'order',
-            { ...notifData, related_object_id: orderId, status: resolvedStatus }
-          );
-          Toast.show({
-            type: (type === 'success' || isProfileUpdate || resolvedStatus === 'verify_completed') ? 'success' : 'info',
-            text1: title,
-            text2: message,
-          });
+        // Suppress incoming mechanic job dispatch from becoming a generic banner/toast:
+        // - For mechanics: NewOrderBanner modal presents the incoming request.
+        // - For customers/non-mechanics: they should never see mechanic job dispatch banners!
+        const shouldSuppressBanner =
+          (isRepair && isNewDispatch) ||
+          isCustomerVerifying;
+
+        if (!shouldSuppressBanner) {
+          const bannerKey = `${orderId || ''}-${type || ''}-${title}`;
+          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 2500)) {
+            useNotificationStore.getState().showNotification(
+              title,
+              message,
+              isChat ? 'chat' : (type === 'success' || isProfileUpdate || isMechanic) ? 'success' : 'order',
+              { ...notifData, related_object_id: orderId, status: resolvedStatus }
+            );
+          }
+
+          // Trigger Repair Completed Prompt Modal for Customer on notification
+          const isCompletedNotif =
+            !isMechanic &&
+            orderId &&
+            (resolvedStatus === 'completed' ||
+              title.toLowerCase().includes('completed') ||
+              message.toLowerCase().includes('finished the repair'));
+
+          if (isCompletedNotif) {
+            const rawOrder = notifData?.order || notifData?.data || notifData;
+            const vehicleSummary = [
+              rawOrder?.vehicle_year,
+              rawOrder?.vehicle_make,
+              rawOrder?.vehicle_model,
+            ].filter(Boolean).join(' ') || rawOrder?.vehicle_name;
+            const totalAmount = rawOrder?.total_amount || rawOrder?.estimated_cost || rawOrder?.actual_cost;
+            const mechanicName = notifData?.mechanic_name || (notifData?.mechanic?.first_name ? `${notifData.mechanic.first_name} ${notifData.mechanic.last_name || ''}`.trim() : undefined);
+
+            useRepairCompletionStore.getState().showCompletionModal({
+              orderId: String(orderId),
+              mechanicName: mechanicName || 'Specialist Mechanic',
+              mechanicPhone: notifData?.mechanic_phone || notifData?.mechanic?.phone_number,
+              vehicleSummary,
+              totalAmount,
+              problemResolutions: rawOrder?.problem_resolutions || [],
+            });
+          }
         }
       }
     },
@@ -1269,6 +1490,8 @@ export const useNotificationWebSocket = ({
     removeOrderFromPendingCache,
     handleRepairStatusChange,
     isMechanic,
+    isMerchant,
+    isVehicleRental,
     isGenuineNewDispatch,
     resolveStatusString,
   ]);

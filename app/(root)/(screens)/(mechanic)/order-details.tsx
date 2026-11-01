@@ -487,7 +487,6 @@ const MechanicOrderDetails = () => {
         setActionType(null);
         const statusLabel = actionType === 'in_transit' ? 'On The Way 🚗' : actionType === 'arrived' ? 'Arrived at Location 📍' : 'Status Updated';
         const statusMsg = actionType === 'in_transit' ? 'Transit started. Heading to customer location.' : actionType === 'arrived' ? 'Arrival confirmed. Ask customer for 6-digit OTP.' : 'Status updated successfully.';
-        showSuccess('Success', statusMsg);
         Toast.show({
           type: 'success',
           text1: statusLabel,
@@ -499,6 +498,14 @@ const MechanicOrderDetails = () => {
           'order',
           { related_object_id: orderId, status: actionType }
         );
+
+        // Arrival confirmed → go straight to customer OTP entry
+        if (actionType === 'arrived' && !request?.is_otp_verified) {
+          setOtpError(null);
+          setOtpModalVisible(true);
+        } else {
+          showSuccess('Success', statusMsg);
+        }
       }
     } catch (error: any) {
       refetch();
@@ -622,7 +629,11 @@ const MechanicOrderDetails = () => {
           <View className="w-12" />
         </View>
         <View className="flex-1 items-center justify-center">
-          <LoadingSpinner size="large" />
+          <LoadingSpinner 
+            size="large" 
+            message="Loading order details..." 
+            subMessage="Please wait while we retrieve the order info" 
+          />
         </View>
       </SafeAreaView>
     );
@@ -729,20 +740,10 @@ const MechanicOrderDetails = () => {
                     <Text className="text-[11px] font-NunitoMedium text-gray-400">Client verification checkpoint</Text>
                   </View>
                 </View>
-                {request?.is_otp_verified ? (
+                {request?.is_otp_verified && (
                   <View className="bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                     <Text className="text-[10px] font-NunitoBold text-emerald-700">VERIFIED</Text>
                   </View>
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => copyToClipboard(request?.otp_code?.toString() || '')}
-                    className={`px-2.5 py-1 rounded-lg border flex-row items-center ${isCopied ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-200'}`}
-                  >
-                    <ClipboardDocumentIcon size={14} color={isCopied ? "#059669" : "#6B7280"} />
-                    <Text className={`text-xs font-NunitoBold ml-1 ${isCopied ? 'text-emerald-700' : 'text-gray-600'}`}>
-                      {isCopied ? 'Copied' : 'Copy'}
-                    </Text>
-                  </TouchableOpacity>
                 )}
               </View>
 
@@ -1030,6 +1031,14 @@ const MechanicOrderDetails = () => {
       <JobCompletedModal
         visible={jobCompletedModalVisible}
         onClose={() => setJobCompletedModalVisible(false)}
+        amount={
+          request?.estimated_cost ||
+          request?.total_amount ||
+          request?.final_cost ||
+          request?.amount
+        }
+        orderNumber={orderNumber}
+        vehicleSummary={[makeName, modelName].filter(Boolean).join(' ').trim()}
       />
 
       <CustomAlert

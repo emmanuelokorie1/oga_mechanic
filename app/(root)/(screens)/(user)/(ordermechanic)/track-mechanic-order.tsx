@@ -18,7 +18,6 @@ import { CheckCircleIcon as CheckCircleIconSolid } from 'react-native-heroicons/
 import {
   useRepairRequestDetail,
   useCancelRepairRequest,
-  useVerifyRepairCompletion,
   useInitiateRepairPayment,
 } from '@/hooks/useRepairRequests';
 import { useVehicleMakes } from '@/hooks/useVehicleMakes';
@@ -116,7 +115,6 @@ const TrackMechanicOrder = () => {
 
   // Repair Request mutations
   const cancelRequestMutation = useCancelRepairRequest();
-  const verifyCompletionMutation = useVerifyRepairCompletion();
   const initiatePaymentMutation = useInitiateRepairPayment();
 
   const insets = useSafeAreaInsets();
@@ -428,9 +426,15 @@ const TrackMechanicOrder = () => {
   const currentStatus = order.status || 'pending';
 
   const orderAmount = useMemo(() => {
-    const raw = order.actual_cost ?? order.estimated_cost ?? orderData?.data?.actual_cost ?? orderData?.data?.estimated_cost;
+    const raw =
+      orderData?.data?.total_amount ??
+      orderData?.data?.actual_cost ??
+      orderData?.data?.estimated_cost ??
+      orderData?.data?.amount ??
+      order.actual_cost ??
+      order.estimated_cost;
     const num = parseFloat(String(raw || '0'));
-    return isNaN(num) || num <= 0 ? 15000 : num;
+    return isNaN(num) || num <= 0 ? 8000 : num;
   }, [order, orderData]);
 
   const statusSteps = getStatusFlow(currentStatus, {
@@ -444,6 +448,16 @@ const TrackMechanicOrder = () => {
     verify_completed_at: order.verify_completed_at,
   });
 
+  const isAwaitingPayment =
+    currentStatus === 'completed' &&
+    !order.verify_completed_at &&
+    !orderData?.data?.verify_completed_at;
+  const isOrderVerified =
+    currentStatus === 'verified' ||
+    currentStatus === 'verify_completed' ||
+    !!order.verify_completed_at ||
+    !!orderData?.data?.verify_completed_at;
+
   const previousStatusRef = useRef(currentStatus);
   useEffect(() => {
     if (
@@ -456,6 +470,12 @@ const TrackMechanicOrder = () => {
     }
     previousStatusRef.current = currentStatus;
   }, [currentStatus, order.verify_completed_at, orderData?.data?.verify_completed_at]);
+
+  useEffect(() => {
+    if (params?.openPayment === 'true' && isAwaitingPayment) {
+      setShowPaymentModal(true);
+    }
+  }, [params?.openPayment, isAwaitingPayment]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -527,16 +547,36 @@ const TrackMechanicOrder = () => {
     }
   };
 
+  // Cash on delivery: POST /pay/ confirms cash in hand and marks the repair verified
   const handleConfirmCashPayment = () => {
-    setShowCashConfirmModal(false);
-    handleFinalizeCompletion('cash');
+    if (!orderId) return;
+
+    initiatePaymentMutation.mutate(
+      { requestId: orderId, paymentMethod: 'cash_on_delivery' },
+      {
+        onSuccess: (response) => {
+          setShowCashConfirmModal(false);
+          showSuccess(
+            'Order Completed!',
+            response?.message || 'Cash payment recorded and order completed. Please rate your specialist.'
+          );
+          refetch();
+          setTimeout(() => {
+            setShowReviewModal(true);
+          }, 600);
+        },
+        onError: (err: any) => {
+          setShowCashConfirmModal(false);
+          showError('Payment Error', getApiErrorMessage(err));
+        },
+      }
+    );
   };
 
+  // Online: POST /pay/ initializes Paystack and returns an authorization URL
   const handleOnlinePayment = async () => {
     if (!orderId) return;
     setIsInitiatingPayment(true);
-
-    const mockReference = `MOCK-REP-${orderId.slice(0, 8)}-${Date.now()}`;
 
     try {
       const response = await initiatePaymentMutation.mutateAsync({
@@ -545,86 +585,26 @@ const TrackMechanicOrder = () => {
         mobileCallbackUrl: 'ogamechanic://payment-callback',
       });
 
-      const paymentUrl = response?.data?.payment_url;
-      const paymentReference = response?.data?.payment_reference || mockReference;
-
-      if (paymentUrl) {
-        router.push({
-          pathname: '/(root)/(screens)/(user)/payment',
-          params: {
-            paymentUrl,
-            orderId,
-            totalAmount: orderAmount.toString(),
-            paymentReference,
-            orderType: 'mechanic',
-          },
-        });
+      if (!response.authorizationUrl) {
+        showError('Payment Error', response?.message || 'Unable to start payment. Please try again.');
         return;
       }
-    } catch {
-      console.log('Online gateway endpoint pending. Using simulated dummy approval.');
-    }
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 800));
-
-      await verifyCompletionMutation.mutateAsync({
-        requestId: orderId,
-        paymentData: {
-          payment_method: 'online',
-          payment_reference: mockReference,
-        },
-      });
-
-      refetch();
 
       router.push({
-        pathname: '/(root)/(screens)/(user)/payment-result',
+        pathname: '/(root)/(screens)/(user)/payment',
         params: {
-          status: 'success',
+          paymentUrl: response.authorizationUrl,
           orderId,
           totalAmount: orderAmount.toString(),
-          paymentReference: mockReference,
-          message: 'Payment simulation approved successfully!',
+          paymentReference: response.reference || '',
           orderType: 'mechanic',
         },
       });
-    } catch (finalizeErr: any) {
-      showError('Payment Notice', getApiErrorMessage(finalizeErr));
+    } catch (err: any) {
+      showError('Payment Error', getApiErrorMessage(err));
     } finally {
       setIsInitiatingPayment(false);
     }
-  };
-
-  const handleFinalizeCompletion = (paymentMethod: 'online' | 'cash', paymentReference?: string) => {
-    if (!orderId) return;
-
-    verifyCompletionMutation.mutate(
-      {
-        requestId: orderId,
-        paymentData: {
-          payment_method: paymentMethod,
-          payment_reference: paymentReference,
-        },
-      },
-      {
-        onSuccess: () => {
-          showSuccess(
-            'Order Completed!',
-            paymentMethod === 'cash'
-              ? 'Cash payment recorded and order completed. Please rate your specialist.'
-              : 'Payment successful and order completed. Please rate your specialist.'
-          );
-          refetch();
-          setTimeout(() => {
-            setShowReviewModal(true);
-          }, 600);
-        },
-        onError: (err: any) => {
-          showError('Verification Error', getApiErrorMessage(err));
-        },
-      }
-    );
   };
 
   const mechanicTargetId = useMemo(() => {
@@ -887,8 +867,6 @@ const TrackMechanicOrder = () => {
   const canCancel = !['completed', 'verified', 'verify_completed', 'cancelled', 'declined'].includes(currentStatus);
   const isOtpVerified = !!orderData?.data?.is_otp_verified;
   const otpCode = orderData?.data?.otp_code;
-  const isAwaitingPayment = currentStatus === 'completed' && !order.verify_completed_at && !orderData?.data?.verify_completed_at;
-  const isOrderVerified = currentStatus === 'verified' || currentStatus === 'verify_completed' || !!order.verify_completed_at || !!orderData?.data?.verify_completed_at;
   const isLiveTracking = (currentStatus === 'accepted' || currentStatus === 'in_transit' || currentStatus === 'arrived') && serviceLat && serviceLng;
 
   const getMilestoneIndex = () => {
@@ -1109,7 +1087,7 @@ const TrackMechanicOrder = () => {
           <TrackInvoiceCard
             order={order}
             orderAmount={orderAmount}
-            isPending={verifyCompletionMutation.isPending || isInitiatingPayment}
+            isPending={initiatePaymentMutation.isPending || isInitiatingPayment}
             onPay={() => setShowPaymentModal(true)}
           />
         )}
@@ -1318,8 +1296,8 @@ const TrackMechanicOrder = () => {
               onPress={() => setShowPaymentModal(true)}
               bgVariant="success"
               className="py-3.5"
-              disabled={verifyCompletionMutation.isPending || isInitiatingPayment}
-              loading={verifyCompletionMutation.isPending || isInitiatingPayment}
+              disabled={initiatePaymentMutation.isPending || isInitiatingPayment}
+              loading={initiatePaymentMutation.isPending || isInitiatingPayment}
             />
           </View>
         </View>
@@ -1396,7 +1374,7 @@ const TrackMechanicOrder = () => {
         onConfirm={handleConfirmCashPayment}
         amount={orderAmount}
         mechanicName={order.mechanic_name}
-        isLoading={verifyCompletionMutation.isPending}
+        isLoading={initiatePaymentMutation.isPending}
       />
     </SafeAreaView>
   );

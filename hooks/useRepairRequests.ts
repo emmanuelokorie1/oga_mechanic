@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { mechanicAPI } from '@/lib/api/mechanic';
+import { mechanicAPI, type RepairPaymentMethod } from '@/lib/api/mechanic';
 import { useUserStore } from '@/stores/userStore';
 
 // Hook to fetch repair requests
@@ -110,7 +110,7 @@ export const useRepairRequestDetail = (requestId: string | undefined, pollInterv
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     retry: 1,
-    refetchOnMount: false,
+    refetchOnMount: true, // refetch on screen re-entry if older than staleTime
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchInterval: (query) => {
@@ -152,6 +152,13 @@ export const useUpdateRepairRequestStatus = () => {
     mutationFn: ({ requestId, status }: { requestId: string; status: string }) =>
       mechanicAPI.updateRepairRequestStatus(requestId, status),
     onSuccess: (_, variables) => {
+      // Reflect the new status immediately so status-driven UI (e.g. OTP entry) appears at once
+      queryClient.setQueryData(['repair-request', variables.requestId], (old: any) => {
+        if (!old) return old;
+        return old.data && typeof old.data === 'object'
+          ? { ...old, data: { ...old.data, status: variables.status } }
+          : { ...old, status: variables.status };
+      });
       // Invalidate and refetch all related repair request queries
       queryClient.invalidateQueries({ queryKey: ['mechanic', 'repair-requests'] });
       queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] });
@@ -225,8 +232,10 @@ export const useVerifyRepairCompletion = () => {
   });
 };
 
-// Hook to initiate payment for repair request
+// Hook to initiate (online) or confirm (cash_on_delivery) payment for a repair request
 export const useInitiateRepairPayment = () => {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: ({
       requestId,
@@ -234,9 +243,17 @@ export const useInitiateRepairPayment = () => {
       mobileCallbackUrl,
     }: {
       requestId: string;
-      paymentMethod: 'online' | 'cash';
+      paymentMethod: RepairPaymentMethod;
       mobileCallbackUrl?: string;
     }) => mechanicAPI.initiateRepairPayment(requestId, paymentMethod, mobileCallbackUrl),
+    onSuccess: (_, { requestId, paymentMethod }) => {
+      // Cash payment finalizes the repair immediately on the backend
+      if (paymentMethod === 'cash_on_delivery') {
+        queryClient.invalidateQueries({ queryKey: ['repair-request', requestId] });
+        queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] });
+        queryClient.invalidateQueries({ queryKey: ['mechanic', 'repair-requests'] });
+      }
+    },
   });
 };
 

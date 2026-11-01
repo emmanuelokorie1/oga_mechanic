@@ -127,9 +127,36 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 
   // Size configurations
   const sizeConfig = {
-    small: { logo: 26, container: 52, ring: 64, text: 'text-sm', subText: 'text-xs', dotSize: 'w-1.5 h-1.5' },
-    medium: { logo: 38, container: 74, ring: 90, text: 'text-base', subText: 'text-xs', dotSize: 'w-2 h-2' },
-    large: { logo: 52, container: 100, ring: 120, text: 'text-lg', subText: 'text-sm', dotSize: 'w-2.5 h-2.5' },
+    small: {
+      ring: 56,
+      container: 40,
+      logo: 20,
+      borderWidth: 2.5,
+      text: 'text-sm',
+      subText: 'text-xs',
+      dotSize: 'w-1.5 h-1.5',
+      spacing: 'mb-3',
+    },
+    medium: {
+      ring: 80,
+      container: 58,
+      logo: 28,
+      borderWidth: 3,
+      text: 'text-base',
+      subText: 'text-xs',
+      dotSize: 'w-2 h-2',
+      spacing: 'mb-4',
+    },
+    large: {
+      ring: 104,
+      container: 74,
+      logo: 38,
+      borderWidth: 3.5,
+      text: 'text-lg',
+      subText: 'text-sm',
+      dotSize: 'w-2.5 h-2.5',
+      spacing: 'mb-5',
+    },
   };
 
   const colorConfig = {
@@ -137,31 +164,31 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
       track: '#FEE2E2',
       spinner: '#D30309',
       glowBg: 'bg-red-500/10',
-      coreBg: 'bg-white',
-      coreBorder: 'border-red-100',
+      coreBg: '#FFFFFF',
+      coreBorder: '#FEE2E2',
       text: 'text-gray-900',
       subText: 'text-gray-500',
       dotActive: 'bg-red-600',
     },
     white: {
-      track: 'rgba(255, 255, 255, 0.15)',
+      track: 'rgba(255, 255, 255, 0.2)',
       spinner: '#FFFFFF',
       glowBg: 'bg-white/10',
-      coreBg: 'bg-white/20',
-      coreBorder: 'border-white/30',
+      coreBg: 'rgba(255, 255, 255, 0.2)',
+      coreBorder: 'rgba(255, 255, 255, 0.3)',
       text: 'text-white',
       subText: 'text-white/80',
       dotActive: 'bg-white',
     },
     gray: {
       track: '#E5E7EB',
-      spinner: '#374151',
+      spinner: '#4B5563',
       glowBg: 'bg-gray-500/10',
-      coreBg: 'bg-white',
-      coreBorder: 'border-gray-200',
+      coreBg: '#FFFFFF',
+      coreBorder: '#E5E7EB',
       text: 'text-gray-900',
       subText: 'text-gray-500',
-      dotActive: 'bg-gray-800',
+      dotActive: 'bg-gray-700',
     },
   };
 
@@ -170,9 +197,9 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
 
   // Variant styles
   const containerStyles = {
-    default: 'flex-1 items-center justify-center bg-white px-6',
+    default: 'flex-1 items-center justify-center px-6',
     overlay: 'absolute inset-0 items-center justify-center bg-white/90 z-50 px-6 backdrop-blur-sm',
-    inline: 'items-center justify-center py-8 px-4',
+    inline: 'items-center justify-center py-6 px-4',
   };
 
   const getDotStyle = (dot: Animated.Value) => ({
@@ -180,7 +207,7 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
       {
         translateY: dot.interpolate({
           inputRange: [0, 1],
-          outputRange: [0, -5],
+          outputRange: [0, -4],
         }),
       },
       {
@@ -196,57 +223,73 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     }),
   });
 
+  const parentDimension = config.ring + 16;
+
   return (
     <View className={containerStyles[variant]}>
       <View className="items-center">
-        {/* Core Orbital Spinner */}
+        {/* Core Orbital Spinner (Concentric Stack) */}
         <View 
-          style={{ width: config.ring + 12, height: config.ring + 12 }}
-          className="items-center justify-center relative mb-5"
+          style={{ width: parentDimension, height: parentDimension }}
+          className={`items-center justify-center relative ${config.spacing}`}
         >
           {/* Ambient Glow */}
           <Animated.View
             style={{
-              width: config.ring + 8,
-              height: config.ring + 8,
+              position: 'absolute',
+              width: config.ring + 10,
+              height: config.ring + 10,
+              borderRadius: (config.ring + 10) / 2,
               opacity: glowValue,
             }}
-            className={`absolute rounded-full ${colors.glowBg}`}
+            className={`rounded-full ${colors.glowBg}`}
           />
 
           {/* Static Track Ring */}
           <View
             style={{
+              position: 'absolute',
               width: config.ring,
               height: config.ring,
+              borderRadius: config.ring / 2,
               borderColor: colors.track,
-              borderWidth: size === 'small' ? 2.5 : 3.5,
+              borderWidth: config.borderWidth,
             }}
-            className="rounded-full"
           />
 
           {/* Rotating Spinner Arc */}
           <Animated.View
             style={{
+              position: 'absolute',
               transform: [{ rotate: spin }],
               width: config.ring,
               height: config.ring,
+              borderRadius: config.ring / 2,
               borderColor: 'transparent',
               borderTopColor: colors.spinner,
               borderRightColor: colors.spinner,
-              borderWidth: size === 'small' ? 2.5 : 3.5,
+              borderWidth: config.borderWidth,
             }}
-            className="absolute rounded-full"
           />
 
           {/* Pulsing Frosted Center Container */}
           <Animated.View
             style={{
+              position: 'absolute',
               transform: [{ scale: pulseValue }],
               width: config.container,
               height: config.container,
+              borderRadius: config.container / 2,
+              backgroundColor: colors.coreBg,
+              borderColor: colors.coreBorder,
+              borderWidth: 1.5,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.06,
+              shadowRadius: 4,
+              elevation: 2,
             }}
-            className={`rounded-full items-center justify-center ${colors.coreBg} border ${colors.coreBorder} shadow-sm shadow-black/5`}
+            className="items-center justify-center"
           >
             {showLogo && (
               <icons.logo width={logoSize || config.logo} height={logoSize || config.logo} />
@@ -272,7 +315,7 @@ const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
         )}
 
         {/* Staggered Wave Progress Dots */}
-        <View className="flex-row items-center mt-5 space-x-2 gap-2">
+        <View className="flex-row items-center mt-3 space-x-2 gap-2">
           {[dot1, dot2, dot3].map((dot, index) => (
             <Animated.View
               key={index}

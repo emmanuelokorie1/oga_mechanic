@@ -22,7 +22,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
 import GlobalNotificationBanner from "@/components/GlobalNotificationBanner";
 import CustomerArrivalCodeModal from "@/components/modals/CustomerArrivalCodeModal";
+import CustomerRepairCompletedModal from "@/components/modals/CustomerRepairCompletedModal";
 import { useArrivalCodeWatcher } from "@/hooks/useArrivalCodeWatcher";
+import { useRepairCompletedWatcher } from "@/hooks/useRepairCompletedWatcher";
 import RootErrorBoundary from "@/components/RootErrorBoundary";
 import { routes } from "@/constants/routes";
 import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
@@ -56,6 +58,9 @@ function AppContent() {
 
   // Watch for mechanic arrival events across the customer interface
   useArrivalCodeWatcher();
+
+  // Watch for repair completion events across the customer interface
+  useRepairCompletedWatcher();
 
   // ── Global Push Device Registration ───────────────────────────────────────
   // Registers device token with /users/notifications/devices/ across all roles (Users, Mechanics, Sellers)
@@ -159,6 +164,7 @@ function AppContent() {
           <Toast config={customToastConfig} />
           <GlobalNotificationBanner />
           <CustomerArrivalCodeModal />
+          <CustomerRepairCompletedModal />
 
           {/* Dynamic Android Navigation Bar Spacer */}
           {Platform.OS === "android" && insets.bottom > 0 && (

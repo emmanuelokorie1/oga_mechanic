@@ -81,6 +81,8 @@ const AddressInput: React.FC<AddressInputProps> = ({
   // Tracking flags to prevent rogue searches and sticky dropdowns after selection
   const isUserTypingRef = useRef(false)
   const hasSelectedRef = useRef(false)
+  const isSelectingRef = useRef(false)
+  const selectedAddressRef = useRef<string | null>(null)
   const debounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -122,15 +124,23 @@ const AddressInput: React.FC<AddressInputProps> = ({
     if (value !== inputValue) {
       setInputValue(value ?? '')
       setSearchQuery(value ?? '')
+      if (value) {
+        selectedAddressRef.current = value
+        hasSelectedRef.current = true
+        isUserTypingRef.current = false
+        setShowSuggestions(false)
+        setSuggestions([])
+      }
     }
   }, [value])
 
   // Autocomplete fetch - ONLY runs when user is actively typing
   useEffect(() => {
-    // If user didn't type or already picked a value, do not query autocomplete
-    if (!isUserTypingRef.current || hasSelectedRef.current || !searchQuery.trim()) {
-      if (!searchQuery.trim()) {
+    // If selecting, user didn't type, or already picked a value, do not query autocomplete
+    if (isSelectingRef.current || !isUserTypingRef.current || hasSelectedRef.current || !searchQuery.trim()) {
+      if (!searchQuery.trim() || hasSelectedRef.current) {
         setSuggestions([])
+        setShowSuggestions(false)
         setFetchError(null)
         if (abortControllerRef.current) {
           abortControllerRef.current.abort()
@@ -274,6 +284,7 @@ const AddressInput: React.FC<AddressInputProps> = ({
 
     try {
       setIsFetchingCurrentLocation(true)
+      isSelectingRef.current = true
       hasSelectedRef.current = true
       isUserTypingRef.current = false
       setShowSuggestions(false)
@@ -312,6 +323,7 @@ const AddressInput: React.FC<AddressInputProps> = ({
             .join(', ')
         : `Lat: ${currentLocation.coords.latitude.toFixed(4)}, Lng: ${currentLocation.coords.longitude.toFixed(4)}`
 
+      selectedAddressRef.current = formattedAddress
       setInputValue(formattedAddress)
       setSearchQuery(formattedAddress)
       setShowSuggestions(false)
@@ -332,6 +344,11 @@ const AddressInput: React.FC<AddressInputProps> = ({
       )
     } finally {
       setIsFetchingCurrentLocation(false)
+      setShowSuggestions(false)
+      setSuggestions([])
+      setTimeout(() => {
+        isSelectingRef.current = false
+      }, 500)
     }
   }, [isFetchingCurrentLocation, onChangeText, onLocationSelect])
 
@@ -455,10 +472,11 @@ const AddressInput: React.FC<AddressInputProps> = ({
         clearTimeout(blurTimeoutRef.current)
       }
 
-      // Crucial fix: Only show suggestions if the user was typing and suggestions exist.
-      // If a value was already selected, do NOT pop the dropdown back open!
-      if (isUserTypingRef.current && suggestions.length > 0 && !hasSelectedRef.current) {
+      // Crucial fix: Only show suggestions if the user was typing, hasn't selected, and suggestions exist
+      if (isUserTypingRef.current && suggestions.length > 0 && !hasSelectedRef.current && !isSelectingRef.current) {
         setShowSuggestions(true)
+      } else {
+        setShowSuggestions(false)
       }
 
       onFocusProp?.()
@@ -485,13 +503,15 @@ const AddressInput: React.FC<AddressInputProps> = ({
         clearTimeout(blurTimeoutRef.current)
       }
 
-      // On blur, always dismiss suggestions cleanly after brief delay for taps
+      // On blur, dismiss suggestions cleanly
       blurTimeoutRef.current = setTimeout(async () => {
         setShowSuggestions(false)
+        setSuggestions([])
 
         // Only do fallback geocode if user manually typed and didn't pick from list
         if (
           !hasSelectedRef.current &&
+          !isSelectingRef.current &&
           isUserTypingRef.current &&
           inputValue.trim() &&
           onLocationSelect
@@ -516,9 +536,16 @@ const AddressInput: React.FC<AddressInputProps> = ({
 
   const handleTextChange = useCallback(
     (text: string) => {
+      // If currently in selection flow, or text matches what was just selected, do not treat as manual typing
+      if (isSelectingRef.current || (hasSelectedRef.current && text === selectedAddressRef.current)) {
+        setInputValue(text)
+        return
+      }
+
       // User is actively typing
       hasSelectedRef.current = false
       isUserTypingRef.current = true
+      selectedAddressRef.current = null
 
       setInputValue(text)
       setSearchQuery(text)
@@ -542,9 +569,13 @@ const AddressInput: React.FC<AddressInputProps> = ({
 
   const handleSuggestionSelect = useCallback(
     async (suggestion: any) => {
-      // 1. Immediately flag that user selected a suggestion
+      const selectedText = suggestion.address || suggestion.name || ''
+
+      // 1. Immediately flag selection and lock selection state
+      isSelectingRef.current = true
       hasSelectedRef.current = true
       isUserTypingRef.current = false
+      selectedAddressRef.current = selectedText
 
       // 2. Clear all debounce and blur timers, abort ongoing fetches
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
@@ -564,41 +595,50 @@ const AddressInput: React.FC<AddressInputProps> = ({
       setIsFocused(false)
 
       // 5. Populate input value cleanly
-      const selectedText = suggestion.address || suggestion.name || ''
       setInputValue(selectedText)
       setSearchQuery(selectedText)
       onChangeText?.(selectedText)
 
-      // 6. Resolve coordinates (Place Details or existing lat/lng)
-      if (suggestion.latitude && suggestion.longitude) {
-        onLocationSelect?.(suggestion)
-        return
-      }
-
-      if (suggestion.placeId) {
-        const details = await fetchPlaceDetails(suggestion.placeId)
-        if (details) {
-          const fullSuggestion = {
-            ...suggestion,
-            latitude: details.latitude,
-            longitude: details.longitude,
-            address: details.address || suggestion.address,
-            name: details.name || suggestion.name,
-          }
-          setInputValue(fullSuggestion.address)
-          setSearchQuery(fullSuggestion.address)
-          onChangeText?.(fullSuggestion.address)
-          onLocationSelect?.(fullSuggestion)
+      try {
+        // 6. Resolve coordinates (Place Details or existing lat/lng)
+        if (suggestion.latitude && suggestion.longitude) {
+          onLocationSelect?.(suggestion)
           return
         }
-      }
 
-      // Fallback geocoding if place details unavailable
-      const geocoded = await geocodeAddress(selectedText)
-      if (geocoded) {
-        onLocationSelect?.(geocoded)
-      } else {
-        onLocationSelect?.(suggestion)
+        if (suggestion.placeId) {
+          const details = await fetchPlaceDetails(suggestion.placeId)
+          if (details) {
+            const fullAddress = details.address || suggestion.address || selectedText
+            selectedAddressRef.current = fullAddress
+            setInputValue(fullAddress)
+            setSearchQuery(fullAddress)
+            onChangeText?.(fullAddress)
+            onLocationSelect?.({
+              ...suggestion,
+              latitude: details.latitude,
+              longitude: details.longitude,
+              address: fullAddress,
+              name: details.name || suggestion.name,
+            })
+            return
+          }
+        }
+
+        // Fallback geocoding if place details unavailable
+        const geocoded = await geocodeAddress(selectedText)
+        if (geocoded) {
+          onLocationSelect?.(geocoded)
+        } else {
+          onLocationSelect?.(suggestion)
+        }
+      } finally {
+        setShowSuggestions(false)
+        setSuggestions([])
+        setIsLoadingSuggestions(false)
+        setTimeout(() => {
+          isSelectingRef.current = false
+        }, 500)
       }
     },
     [onChangeText, onLocationSelect, fetchPlaceDetails, geocodeAddress]
@@ -687,6 +727,8 @@ const AddressInput: React.FC<AddressInputProps> = ({
                 onPress={() => {
                   hasSelectedRef.current = false
                   isUserTypingRef.current = false
+                  selectedAddressRef.current = null
+                  isSelectingRef.current = false
                   setInputValue('')
                   setSearchQuery('')
                   setShowSuggestions(false)
@@ -712,7 +754,7 @@ const AddressInput: React.FC<AddressInputProps> = ({
         </Animated.View>
 
         {/* Floating suggestions dropdown overlay */}
-        {showSuggestions && (isLoadingSuggestions || fetchError || suggestions.length > 0) && (
+        {showSuggestions && !hasSelectedRef.current && (isLoadingSuggestions || fetchError || suggestions.length > 0) && (
           <View
             className="bg-white rounded-2xl overflow-hidden"
             style={{

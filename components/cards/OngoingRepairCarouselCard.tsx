@@ -219,6 +219,17 @@ const OngoingRepairCarouselCard: React.FC<OngoingRepairCarouselCardProps> = ({ o
       }
     }
 
+    if (s === 'completed' && primaryOrder?.id) {
+      router.push({
+        pathname: routes.trackMechanicOrder as any,
+        params: {
+          orderId: primaryOrder.id.toString(),
+          openPayment: 'true',
+        },
+      });
+      return;
+    }
+
     if (primaryOrder?.id) {
       router.push({
         pathname: routes.trackMechanicOrder as any,

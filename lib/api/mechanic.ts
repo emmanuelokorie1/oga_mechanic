@@ -78,8 +78,19 @@ export interface ServiceTypesResponse {
   results: ServiceType[];
 }
 
+export type RepairPaymentMethod = 'online' | 'cash_on_delivery';
+
+export interface RepairPaymentResponse {
+  status?: boolean;
+  message?: string;
+  data?: any;
+  /** Paystack checkout URL (only for 'online') */
+  authorizationUrl?: string;
+  /** Paystack transaction reference (only for 'online') */
+  reference?: string;
+}
+
 // In-flight promise map to deduplicate identical concurrent API calls
-const inFlightDetailPromises = new Map<string, Promise<any>>();
 const inFlightGetPromises = new Map<string, Promise<any>>();
 
 const dedupeInFlight = (key: string, fetcher: () => Promise<any>): Promise<any> => {
@@ -201,23 +212,14 @@ export const mechanicAPI = {
     });
   },
 
-  // Get repair request detail by ID (deduplicating in-flight calls to prevent duplicate network requests on page load)
+  // Get repair request detail by ID.
+  // NOTE: no manual in-flight dedupe here — reusing a promise started before a status
+  // PATCH made post-mutation refetches return stale data. React Query already dedupes
+  // concurrent fetches for the same ['repair-request', id] key.
   getRepairRequestDetail: async (requestId: string): Promise<any> => {
     if (!requestId) return null;
-    const existing = inFlightDetailPromises.get(requestId);
-    if (existing) {
-      return existing;
-    }
-
-    const promise = api
-      .get(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/`)
-      .then((response) => response.data)
-      .finally(() => {
-        inFlightDetailPromises.delete(requestId);
-      });
-
-    inFlightDetailPromises.set(requestId, promise);
-    return promise;
+    const response = await api.get(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/`);
+    return response.data;
   },
 
   // Update repair request
@@ -401,13 +403,19 @@ export const mechanicAPI = {
     return response.data;
   },
 
-  // Initiate payment for a repair request (online gateway)
+  /**
+   * Initiate or confirm repair payment (customer).
+   * POST /mechanics/repair-requests/{repair_id}/pay/
+   * - 'online': initializes Paystack and returns an authorization URL.
+   * - 'cash_on_delivery': confirms cash paid in hand, debits platform commission
+   *   from the mechanic wallet and marks the repair verified.
+   */
   initiateRepairPayment: async (
     requestId: string,
-    paymentMethod: 'online' | 'cash' = 'online',
+    paymentMethod: RepairPaymentMethod = 'online',
     mobileCallbackUrl?: string
-  ): Promise<{ status: boolean; message?: string; data?: { payment_url?: string; payment_reference?: string; total_amount?: number } }> => {
-    const payload: any = {
+  ): Promise<RepairPaymentResponse> => {
+    const payload = {
       data: {
         payment_method: paymentMethod,
         ...(mobileCallbackUrl && { mobile_callback_url: mobileCallbackUrl }),
@@ -416,7 +424,22 @@ export const mechanicAPI = {
     };
 
     const response = await api.post(`${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${requestId}/pay/`, payload);
-    return response.data;
+    const body = response.data;
+
+    if (body?.status === false) {
+      const error: any = new Error(body?.message || 'Unable to process payment.');
+      error.response = { data: { status: false, message: body?.message } };
+      throw error;
+    }
+
+    // Normalise Paystack fields (backend may nest them or use different keys)
+    const d = body?.data ?? {};
+    const authorizationUrl =
+      d.authorization_url || d.payment_url || d.paystack?.authorization_url || d.data?.authorization_url || body?.authorization_url;
+    const reference =
+      d.reference || d.payment_reference || d.paystack?.reference || d.data?.reference || body?.reference;
+
+    return { ...body, authorizationUrl, reference };
   },
   
   // Register device for push notifications

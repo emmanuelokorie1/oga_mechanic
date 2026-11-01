@@ -9,17 +9,28 @@ interface JobCompletedModalProps {
   visible: boolean;
   onClose: () => void;
   showHomeButton?: boolean;
+  amount?: string | number | null;
+  orderNumber?: string;
+  vehicleSummary?: string;
 }
 
 const JobCompletedModal: React.FC<JobCompletedModalProps> = ({
   visible,
   onClose,
   showHomeButton = true,
+  amount,
+  orderNumber,
+  vehicleSummary,
 }) => {
   const handleGoHome = () => {
     onClose();
     router.replace(mechanicRoutes.home);
   };
+
+  const formattedAmount =
+    amount != null && !isNaN(Number(amount))
+      ? `₦${Number(amount).toLocaleString()}`
+      : null;
 
   return (
     <Modal
@@ -29,21 +40,44 @@ const JobCompletedModal: React.FC<JobCompletedModalProps> = ({
       onRequestClose={onClose}
     >
       <View className="flex-1 justify-center items-center bg-black/50 px-6">
-        <View className="bg-white rounded-2xl p-6 w-full max-w-sm items-center">
+        <View className="bg-white rounded-3xl p-6 w-full max-w-sm items-center shadow-2xl">
           {/* Success Icon */}
-          <View className="w-20 h-20 rounded-full bg-green-100 items-center justify-center mb-4">
-            <CheckCircleIcon size={48} color="#16A34A" />
+          <View className="w-16 h-16 rounded-full bg-emerald-100 items-center justify-center mb-3">
+            <CheckCircleIcon size={38} color="#059669" />
           </View>
 
           {/* Title */}
-          <Text className="text-2xl font-NunitoBold text-center text-gray-800 mb-3">
+          <Text className="text-2xl font-NunitoExtraBold text-center text-gray-900 mb-1">
             Job Completed!
           </Text>
 
+          {orderNumber ? (
+            <Text className="text-xs font-NunitoBold text-gray-400 mb-3">
+              Order {orderNumber}
+            </Text>
+          ) : (
+            <View className="mb-2" />
+          )}
+
           {/* Message */}
-          <Text className="text-gray-600 text-center mb-6 font-NunitoRegular leading-6">
+          <Text className="text-gray-600 text-center mb-4 font-NunitoRegular leading-5 px-1 text-xs">
             Congratulations! Please ask the customer to verify this completion on their app to finalize the repair and receive your earnings.
           </Text>
+
+          {/* Expected Earnings Card */}
+          {formattedAmount ? (
+            <View className="w-full bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3.5 mb-5 items-center">
+              <Text className="text-[11px] font-NunitoBold text-emerald-700 uppercase tracking-wider mb-0.5">
+                Expected Earnings
+              </Text>
+              <Text className="text-2xl font-NunitoExtraBold text-emerald-800">
+                {formattedAmount}
+              </Text>
+              <Text className="text-[11px] font-NunitoMedium text-emerald-600 mt-1">
+                Credited to your wallet upon verification
+              </Text>
+            </View>
+          ) : null}
 
           {/* Buttons */}
           <View className="w-full space-y-3">
