@@ -1,117 +1,76 @@
-import React, { useState, useCallback } from 'react';
-import { 
-  View, 
-  Text, 
-  Modal, 
-  ScrollView, 
-  TouchableOpacity, 
-  KeyboardAvoidingView, 
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Modal,
+  ScrollView,
+  TouchableOpacity,
+  KeyboardAvoidingView,
   Platform,
-  LayoutAnimation,
-  Pressable
+  Pressable,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import CustomButton from '@/components/CustomButton';
 import InputField from '@/components/InputField';
-import { 
-  WrenchScrewdriverIcon, 
-  PlusIcon, 
-  TrashIcon, 
+import {
+  CheckCircleIcon,
   XMarkIcon,
-  SparklesIcon
+  InformationCircleIcon,
+  ExclamationTriangleIcon,
+  PlusCircleIcon,
 } from 'react-native-heroicons/outline';
-
-interface Resolution {
-  description: string;
-}
 
 interface JobCompletionFormModalProps {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (resolutions: Resolution[]) => void;
+  onSubmit: (actualCost: number) => void;
   isLoading?: boolean;
+  currentEstimatedCost?: string | number | null;
+  maxAllowedCost?: string | number | null;
+  onOpenAddResolution?: () => void;
 }
-
-const QUICK_SUGGESTIONS = [
-  "Fixed brake issues",
-  "Replaced oil & filter",
-  "Electrical wiring fixed",
-  "Car battery changed",
-  "Engine oil topped up",
-  "Tire pressure checked",
-  "Suspensions tightened",
-  "Clutch kit replaced",
-  "Fuel pump serviced",
-  "Wheel alignment done",
-  "Coolant leakage fixed",
-  "Brake fluid refilled",
-  "Air filter cleaned",
-  "Spark plugs replaced",
-];
 
 const JobCompletionFormModal: React.FC<JobCompletionFormModalProps> = ({
   visible,
   onClose,
   onSubmit,
   isLoading = false,
+  currentEstimatedCost,
+  maxAllowedCost,
+  onOpenAddResolution,
 }) => {
-  const scrollRef = React.useRef<ScrollView>(null);
-  const [resolutions, setResolutions] = useState<Resolution[]>([{ description: '' }]);
+  const [actualCostString, setActualCostString] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
-  const animate = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-  };
+  const numericEstimate = currentEstimatedCost ? parseFloat(String(currentEstimatedCost)) : 0;
+  const numericMaxAllowed = maxAllowedCost ? parseFloat(String(maxAllowedCost)) : numericEstimate * 1.3;
 
-  const handleAddResolution = () => {
-    const lastResolution = resolutions[resolutions.length - 1];
-    if (lastResolution && lastResolution.description.trim() === '') {
-      return;
+  useEffect(() => {
+    if (visible) {
+      if (currentEstimatedCost) {
+        setActualCostString(String(Math.round(numericEstimate)));
+      } else {
+        setActualCostString('');
+      }
+      setError(null);
     }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    animate();
-    setResolutions([...resolutions, { description: '' }]);
-    
-    // Auto-scroll to the bottom after layout updates
-    setTimeout(() => {
-      scrollRef.current?.scrollToEnd({ animated: true });
-    }, 100);
-  };
+  }, [visible, currentEstimatedCost]);
 
-  const handleRemoveResolution = (index: number) => {
-    if (resolutions.length > 1) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      animate();
-      const newResolutions = resolutions.filter((_, i) => i !== index);
-      setResolutions(newResolutions);
-    }
-  };
-
-  const handleUpdateResolution = (index: number, text: string) => {
-    const newResolutions = [...resolutions];
-    newResolutions[index].description = text;
-    setResolutions(newResolutions);
-  };
-
-  const handleApplySuggestion = (index: number, suggestion: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const newResolutions = [...resolutions];
-    const currentText = newResolutions[index].description.trim();
-    if (currentText === '') {
-      newResolutions[index].description = suggestion;
-    } else {
-      newResolutions[index].description = `${currentText}, ${suggestion.toLowerCase()}`;
-    }
-    setResolutions(newResolutions);
-  };
+  const currentEnteredNum = parseFloat(actualCostString.replace(/[^\d.]/g, '')) || 0;
+  const isOverVariance = numericMaxAllowed > 0 && currentEnteredNum > numericMaxAllowed;
 
   const handleSubmit = () => {
-    const filteredResolutions = resolutions.filter(r => r.description.trim() !== '');
-    if (filteredResolutions.length === 0) {
+    const cleaned = actualCostString.replace(/[^\d.]/g, '');
+    const num = parseFloat(cleaned);
+
+    if (isNaN(num) || num <= 0) {
+      setError('Please enter a valid final repair cost (₦).');
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onSubmit(filteredResolutions);
+
+    setError(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onSubmit(num);
   };
 
   return (
@@ -122,36 +81,36 @@ const JobCompletionFormModal: React.FC<JobCompletionFormModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View className="flex-1 bg-black/60">
+      <View className="flex-1 bg-black/60 justify-end">
         <Pressable className="flex-1" onPress={onClose} />
-        
-        <KeyboardAvoidingView 
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View className="bg-white rounded-t-[40px] shadow-2xl pb-10">
+          <View className="bg-white rounded-t-[36px] shadow-2xl pb-8">
             {/* Drag Handle */}
-            <View className="items-center py-4">
+            <View className="items-center py-3">
               <View className="w-12 h-1.5 bg-gray-200 rounded-full" />
             </View>
 
             <View className="px-6">
               {/* Header */}
-              <View className="flex-row justify-between items-center mb-6">
-                <View className="flex-row items-center flex-1 pr-4">
-                  {/* <LinearGradient
-                    colors={['#D30309', '#FF4D4D']}
-                    className="w-12 h-12 rounded-2xl items-center justify-center mr-4 shadow-lg shadow-primary-300"
-                  >
-                    <WrenchScrewdriverIcon size={24} color="white" />
-                  </LinearGradient> */}
-                  <View>
-                    <Text className="text-2xl font-NunitoBold text-gray-900">Finalize Repair</Text>
-                    <Text className="text-xs font-NunitoMedium text-gray-500 uppercase tracking-widest mt-0.5">Summary of work done</Text>
+              <View className="flex-row justify-between items-center mb-4">
+                <View className="flex-row items-center flex-1 pr-3">
+                  <View className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-200 items-center justify-center mr-3">
+                    <CheckCircleIcon size={22} color="#059669" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xl font-NunitoExtraBold text-gray-900">
+                      Complete Repair Job
+                    </Text>
+                    <Text className="text-xs font-NunitoMedium text-gray-500">
+                      Provide final actual repair cost
+                    </Text>
                   </View>
                 </View>
-                <TouchableOpacity 
-                  onPress={onClose} 
+                <TouchableOpacity
+                  onPress={onClose}
                   disabled={isLoading}
                   className="bg-gray-100 p-2 rounded-full"
                 >
@@ -159,137 +118,121 @@ const JobCompletionFormModal: React.FC<JobCompletionFormModalProps> = ({
                 </TouchableOpacity>
               </View>
 
-              <View className="relative">
-                <ScrollView 
-                  ref={scrollRef}
-                  showsVerticalScrollIndicator={false}
-                  style={{ maxHeight: 400 }}
-                  contentContainerStyle={{ paddingBottom: 100 }}
-                >
-                  {resolutions.map((res, index) => (
-                    <View 
-                      key={index} 
-                      className="mb-8 bg-white rounded-3xl p-5 border border-gray-100 shadow-sm"
-                      style={{ 
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.05,
-                        shadowRadius: 10,
-                        elevation: 2
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {/* Cost Reference Card — shows approved estimate only */}
+                <View className="bg-gray-50 border border-gray-200 rounded-2xl p-4 mb-4">
+                  <View className="pb-3 border-b border-gray-200/80">
+                    <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-wider">
+                      Approved Estimate
+                    </Text>
+                    <Text className="text-lg font-NunitoExtraBold text-gray-800 mt-0.5">
+                      ₦{numericEstimate > 0 ? numericEstimate.toLocaleString() : '---'}
+                    </Text>
+                  </View>
+
+                  <Text className="text-[11px] font-NunitoMedium text-gray-500 mt-2 leading-4">
+                    Enter the final cost based on work carried out. Significant deviations may require customer approval.
+                  </Text>
+                </View>
+
+                {/* Actual Cost Input */}
+                <View className="mb-4">
+                  <Text className="text-xs font-NunitoBold text-gray-800 mb-1.5">
+                    Final Actual Repair Cost (₦) *
+                  </Text>
+                  <View className="flex-row items-center bg-gray-50 border border-gray-200 rounded-xl px-4">
+                    <Text className="font-NunitoExtraBold text-gray-500 text-sm mr-1">₦</Text>
+                    <InputField
+                      placeholder="Enter final cost"
+                      value={actualCostString}
+                      onChangeText={(val) => {
+                        setActualCostString(val);
+                        if (error) setError(null);
                       }}
-                    >
-                      <View className="flex-row justify-between items-center mb-4">
-                        <View className="flex-row items-center">
-                          <View className="bg-primary-50 px-3 py-1 rounded-lg mr-2">
-                            <Text className="text-xs font-NunitoBold text-primary-600">STEPS #{index + 1}</Text>
-                          </View>
-                        </View>
-                        {resolutions.length > 1 && (
-                          <TouchableOpacity 
-                            onPress={() => handleRemoveResolution(index)}
-                            className="bg-red-50 p-2 rounded-full"
+                      keyboardType="numeric"
+                      inputStyle="text-xl font-NunitoExtraBold text-gray-900"
+                      containerStyle1="flex-1"
+                      noMargin
+                    />
+                  </View>
+                </View>
+
+                {/* Over-limit warning — generic, no ceiling revealed */}
+                {isOverVariance && (
+                  <View className="bg-red-50 border border-red-200 rounded-2xl p-3 mb-4">
+                    <View className="flex-row items-start">
+                      <ExclamationTriangleIcon size={20} color="#DC2626" />
+                      <View className="ml-2.5 flex-1">
+                        <Text className="text-xs font-NunitoBold text-red-900 mb-1">
+                          Amount Exceeds Approved Limit
+                        </Text>
+                        <Text className="text-[11px] font-NunitoMedium text-red-800 leading-4 mb-2">
+                          This amount is above what was approved for this job. Please submit an add-on request for the customer to review the extra cost first.
+                        </Text>
+                        {onOpenAddResolution && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              onClose();
+                              setTimeout(() => {
+                                onOpenAddResolution();
+                              }, 300);
+                            }}
+                            className="flex-row items-center bg-red-600 self-start px-3 py-1.5 rounded-lg"
                           >
-                            <TrashIcon size={16} color="#EF4444" />
+                            <PlusCircleIcon size={14} color="#FFFFFF" />
+                            <Text className="text-white font-NunitoBold text-xs ml-1.5">
+                              Submit Add-on for Approval
+                            </Text>
                           </TouchableOpacity>
                         )}
                       </View>
-                      
-                      <InputField
-                        placeholder="e.g. Diagnosed engine misfire..."
-                        value={res.description}
-                        onChangeText={(text) => handleUpdateResolution(index, text)}
-                        multiline={true}
-                        containerStyle="bg-gray-50/30 border-gray-200"
-                        inputStyle="text-[14px]"
-                        noMargin={true}
-                      />
-
-                      {/* Suggestions List */}
-                      <View className="mt-6">
-                        <View className="flex-row items-center mb-3">
-                          <SparklesIcon size={14} color="#D30309" />
-                          <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-widest ml-1.5">Smart Suggestions</Text>
-                        </View>
-                        <ScrollView 
-                          horizontal 
-                          showsHorizontalScrollIndicator={false}
-                          className="flex-row"
-                          contentContainerStyle={{ paddingRight: 20 }}
-                        >
-                          {QUICK_SUGGESTIONS.map((suggestion, sIndex) => (
-                            <TouchableOpacity 
-                              key={sIndex}
-                              onPress={() => handleApplySuggestion(index, suggestion)}
-                              className="mr-2"
-                            >
-                              <LinearGradient
-                                colors={['#F9FAFB', '#EDF0F3']}
-                                style={{
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 6,
-                                  borderRadius: 16,
-                                  borderWidth: 1,
-                                  borderColor: '#E5E7EB',
-                                }}
-                              >
-                                <Text className="text-[11px] font-NunitoSemiBold text-primary-600">{suggestion}</Text>
-                              </LinearGradient>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-                      </View>
                     </View>
-                  ))}
-                </ScrollView>
-                
-                {/* Smooth Fade Transition */}
-                <LinearGradient
-                  colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.7)', 'rgba(255,255,255,1)']}
-                  className="absolute bottom-0 left-0 right-0 h-32 pointer-events-none"
-                />
-              </View>
-
-              {/* Add Resolution Button - Now Floating over the fade area with better buffer */}
-              <View className="items-center -mt-16 mb-4 z-50">
-                <TouchableOpacity 
-                  onPress={handleAddResolution}
-                  disabled={resolutions[resolutions.length - 1]?.description.trim() === ''}
-                  className={`flex-row items-center justify-center py-4 px-8 border-2 border-dashed border-gray-200 rounded-full bg-white shadow-xl ${
-                    resolutions[resolutions.length - 1]?.description.trim() === '' ? 'opacity-50' : ''
-                  }`}
-                  style={{
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.15,
-                    shadowRadius: 12,
-                    elevation: 2
-                  }}
-                >
-                  <View className="bg-primary-50 p-1 rounded-full mr-2.5">
-                    <PlusIcon size={16} color="#D30309" strokeWidth={3} />
                   </View>
-                  <Text className="font-NunitoBold text-gray-700">Add Next Repair Step</Text>
-                </TouchableOpacity>
-              </View>
+                )}
 
-              {/* Submit Button Section */}
-              <View className="mt-4">
-                <CustomButton
-                  title="Submit Report & Finish"
-                  onPress={handleSubmit}
-                  loading={isLoading}
-                  disabled={isLoading || resolutions.every(r => r.description.trim() === '')}
-                  bgVariant="primary"
-                  // className="rounded-3xl shadow-xl shadow-primary-200 h-1"
-                />
-                <TouchableOpacity 
-                  onPress={onClose}
-                  disabled={isLoading}
-                  className="mt-4 items-center py-2"
-                >
-                  <Text className="text-sm font-NunitoSemiBold text-gray-400 uppercase tracking-widest">Exit without updating</Text>
-                </TouchableOpacity>
-              </View>
+                {/* Error message */}
+                {error && (
+                  <View className="bg-red-50 border border-red-200 rounded-xl p-3 mb-4">
+                    <Text className="text-xs font-NunitoBold text-red-600">
+                      {error}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Info Notice */}
+                <View className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3 mb-5 flex-row items-center">
+                  <InformationCircleIcon size={18} color="#059669" />
+                  <Text className="text-[11px] font-NunitoMedium text-emerald-800 ml-2 flex-1">
+                    Once submitted, the customer is prompted to inspect the vehicle and complete payment.
+                  </Text>
+                </View>
+
+                {/* Submit & Cancel Buttons */}
+                <View className="space-y-3 pb-2">
+                  <CustomButton
+                    title={
+                      isLoading
+                        ? 'Completing Repair...'
+                        : currentEnteredNum > 0
+                        ? `Complete Job (₦${currentEnteredNum.toLocaleString()})`
+                        : 'Complete Job'
+                    }
+                    onPress={handleSubmit}
+                    loading={isLoading}
+                    disabled={isLoading || currentEnteredNum <= 0}
+                    bgVariant="primary"
+                    textVariant="default"
+                  />
+                  <CustomButton
+                    title="Cancel"
+                    onPress={onClose}
+                    disabled={isLoading}
+                    bgVariant="outline"
+                    textVariant="outline"
+                    className="mt-2.5"
+                  />
+                </View>
+              </ScrollView>
             </View>
           </View>
         </KeyboardAvoidingView>

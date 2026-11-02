@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text } from 'react-native';
 import { WrenchScrewdriverIcon, DocumentTextIcon, ExclamationTriangleIcon } from 'react-native-heroicons/outline';
 import { Ionicons } from '@expo/vector-icons';
+import { useServiceTypes } from '@/hooks/useServiceTypes';
+import { resolveServiceDisplayName, isIdLike } from '@/utils/serviceUtils';
 
 interface VehicleServiceDetailsProps {
   request: any;
@@ -10,12 +12,29 @@ interface VehicleServiceDetailsProps {
 }
 
 const VehicleServiceDetails: React.FC<VehicleServiceDetailsProps> = ({ request, makeName, modelName }) => {
-  // Parse comma-separated or single service type into individual items
-  const rawServiceType = request.service_type || 'General Repair';
-  const serviceItems = rawServiceType
-    .split(',')
-    .map((s: string) => s.trim().replace(/_/g, ' '))
-    .filter(Boolean);
+  const { serviceTypes } = useServiceTypes();
+
+  // Parse comma-separated or single service type into individual human-readable items
+  const serviceItems = useMemo(() => {
+    const rawServiceType = request.service_type;
+    if (!rawServiceType) return ['General Repair'];
+
+    const items = rawServiceType
+      .split(',')
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+
+    return items.map((item: string) => {
+      if (isIdLike(item)) {
+        return (
+          resolveServiceDisplayName(item, serviceTypes) ||
+          resolveServiceDisplayName(request, serviceTypes) ||
+          (request.problem_description ? 'General Diagnostic' : 'Vehicle Repair')
+        );
+      }
+      return item.replace(/_/g, ' ');
+    });
+  }, [request, serviceTypes]);
 
   return (
     <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
@@ -29,7 +48,7 @@ const VehicleServiceDetails: React.FC<VehicleServiceDetailsProps> = ({ request, 
             <Text className="text-base font-NunitoExtraBold text-gray-900" numberOfLines={1}>
               {makeName} {modelName}
             </Text>
-            <View className="flex-row items-center mt-0.5 flex-wrap gap-1.5">
+            <View className="flex-row items-center mt-0.5 flex-wrap gap-1">
               {request.vehicle_year && (
                 <View className="bg-gray-100 px-2 py-0.5 rounded-md">
                   <Text className="text-[11px] font-NunitoBold text-gray-700">
@@ -57,7 +76,7 @@ const VehicleServiceDetails: React.FC<VehicleServiceDetailsProps> = ({ request, 
             Services Requested
           </Text>
         </View>
-        <View className="flex-row flex-wrap gap-1.5">
+        <View className="flex-row flex-wrap gap-1">
           {serviceItems.map((item: string, index: number) => (
             <View
               key={index}

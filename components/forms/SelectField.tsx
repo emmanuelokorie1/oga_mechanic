@@ -188,7 +188,7 @@ const SelectField: React.FC<SelectFieldProps> = ({
               {selectedOption ? selectedOption.label : placeholder}
             </Text>
           </View>
-          <View className="bg-gray-50 p-1.5 rounded-lg">
+          <View className="bg-gray-50 p-1 rounded-lg">
             <ChevronDownIcon size={16} color={isFocused ? "#D30309" : "#9CA3AF"} strokeWidth={2.5} />
           </View>
         </TouchableOpacity>

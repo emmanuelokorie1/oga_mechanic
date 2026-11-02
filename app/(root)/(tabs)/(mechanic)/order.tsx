@@ -4,12 +4,13 @@ import { View, Text, TouchableOpacity, ScrollView, RefreshControl, Animated, Ale
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { LAYOUT } from "@/constants/units";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { routes } from "@/constants/routes";
 import { mechanicRoutes } from "@/constants/routes";
 import OrderCard, { Order } from "@/components/OrderCard";
 import MechanicActionConfirmationModal, { MechanicActionType } from "@/components/modals/MechanicActionConfirmationModal";
 import { useRepairRequests, useAcceptRepairRequest, useDeclineRepairRequest } from "@/hooks/useRepairRequests";
+import { useQueryClient } from "@tanstack/react-query";
 import { useVehicleMakes } from "@/hooks/useVehicleMakes";
 import AnimatedErrorCard from "@/components/AnimatedErrorCard";
 import AnimatedPageContainer from "@/components/AnimatedPageContainer";
@@ -70,10 +71,35 @@ const OrderCardSkeleton = () => {
 };
 
 const MechanicOrder = () => {
+  const params = useLocalSearchParams<{ tab?: string; filter?: string; status?: string }>();
   const [activeTab, setActiveTab] = useState("all");
   const [actionModalVisible, setActionModalVisible] = useState(false);
   const [actionType, setActionType] = useState<MechanicActionType | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+
+  useEffect(() => {
+    const raw = (params.tab || params.filter || params.status || '').toLowerCase();
+    if (!raw) return;
+    if (raw === 'completed' || raw === 'history') {
+      setActiveTab('completed');
+    } else if (raw === 'pending' || raw === 'requests') {
+      setActiveTab('pending');
+    } else if (raw === 'in_progress' || raw === 'ongoing') {
+      setActiveTab('in_progress');
+    } else if (raw === 'accepted') {
+      setActiveTab('accepted');
+    } else if (raw === 'in_transit') {
+      setActiveTab('in_transit');
+    } else if (raw === 'arrived') {
+      setActiveTab('arrived');
+    } else if (raw === 'cancelled') {
+      setActiveTab('cancelled');
+    } else if (raw === 'rejected') {
+      setActiveTab('rejected');
+    } else if (raw === 'all') {
+      setActiveTab('all');
+    }
+  }, [params.tab, params.filter, params.status]);
 
   // Fetch repair requests with status filter based on active tab
   const statusParam = activeTab === 'all' ? undefined : activeTab;
@@ -84,20 +110,18 @@ const MechanicOrder = () => {
     refetch: refetchRequests
   } = useRepairRequests(statusParam);
 
-  const refetchRequestsRef = useRef(refetchRequests);
-  refetchRequestsRef.current = refetchRequests;
-
+  const queryClient = useQueryClient();
   const isInitialLoadRef = useRef(true);
 
-  // Auto-refresh once when returning to this tab (skip initial mount to avoid duplicate call)
+  // Auto-refresh once when returning to this tab only if queries are stale
   useFocusEffect(
     useCallback(() => {
       if (isInitialLoadRef.current) {
         isInitialLoadRef.current = false;
         return;
       }
-      refetchRequestsRef.current();
-    }, [])
+      queryClient.refetchQueries({ queryKey: ['mechanic', 'repair-requests'], stale: true });
+    }, [queryClient])
   );
 
   // Fetch vehicle makes to resolve make/model names

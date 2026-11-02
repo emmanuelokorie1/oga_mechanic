@@ -18,7 +18,7 @@ export const useArrivalCodeWatcher = () => {
   const { data: userRequestsRes } = useUserRepairRequests(
     undefined, 
     isCustomerRole, 
-    { refetchInterval: false }
+    { refetchInterval: isAwaitingVerification ? 2000 : false }
   );
   const fetchingDetailRef = useRef<Record<string, boolean>>({});
 
@@ -33,29 +33,65 @@ export const useArrivalCodeWatcher = () => {
 
     const store = useArrivalCodeStore.getState();
 
+    const matchesOrder = (r: any, targetId: string): boolean => {
+      if (!r || !targetId) return false;
+      const t = String(targetId).toLowerCase().trim();
+      const rId = String(r.id || '').toLowerCase().trim();
+      const rUuid = String(r.uuid || '').toLowerCase().trim();
+      const rReqId = String(r.repair_request_id || '').toLowerCase().trim();
+      const rOrdId = String(r.order_id || '').toLowerCase().trim();
+      const rOrdNum = String(r.order_number || '').toLowerCase().trim();
+      return (
+        rId === t ||
+        rUuid === t ||
+        rReqId === t ||
+        rOrdId === t ||
+        rOrdNum === t ||
+        (t.length >= 6 && (rId.startsWith(t) || rUuid.startsWith(t) || t.startsWith(rId) || t.startsWith(rUuid)))
+      );
+    };
+
     // 1. If modal is currently open, always check if this order was verified on the mechanic side
-    if (store.isVisible && store.orderId && !store.isVerified) {
-      const currentActiveOrder = requests.find((r: any) => String(r.id) === String(store.orderId));
+    if (store.isVisible && !store.isVerified) {
+      const currentActiveOrder = store.orderId ? requests.find((r: any) => matchesOrder(r, store.orderId!)) : null;
       if (currentActiveOrder) {
         const curStatus = (currentActiveOrder.status || '').toLowerCase();
-        if (curStatus === 'in_progress' || curStatus === 'completed' || currentActiveOrder.is_otp_verified) {
-          store.markVerified();
+        if (curStatus !== 'arrived' || currentActiveOrder.is_otp_verified) {
+          store.markVerified(String(store.orderId));
+          return;
+        }
+      } else {
+        // If the specific order is not found, verify if no repairs in the customer account are in 'arrived' state
+        const hasAnyArrivedOrder = requests.some((r: any) => (r.status || '').toLowerCase() === 'arrived' && !r.is_otp_verified);
+        if (!hasAnyArrivedOrder) {
+          store.markVerified(store.orderId || undefined);
           return;
         }
       }
     }
 
+    // If modal is currently showing verified success animation, do not pop up another order yet
+    if (store.isVisible && store.isVerified) {
+      return;
+    }
+
     // 2. Find any order currently marked as 'arrived' and not verified
     const arrivedOrder = requests.find((r: any) => {
       const status = (r.status || '').toLowerCase();
-      return status === 'arrived' && !r.is_otp_verified;
+      const id = String(r.id);
+      return (
+        status === 'arrived' &&
+        !r.is_otp_verified &&
+        !store.dismissedOrderIds.includes(id) &&
+        !store.verifiedOrderIds.includes(id)
+      );
     });
 
     if (arrivedOrder) {
       const orderId = String(arrivedOrder.id);
 
-      // Check if user has already dismissed this order's modal during this session
-      if (store.dismissedOrderIds.includes(orderId)) {
+      // Check if user has already dismissed or verified this order's modal during this session
+      if (store.dismissedOrderIds.includes(orderId) || store.verifiedOrderIds.includes(orderId)) {
         return;
       }
 
@@ -96,10 +132,19 @@ export const useArrivalCodeWatcher = () => {
           .getRepairRequestDetail(orderId)
           .then((res: any) => {
             const detail = res?.data || res;
+            const currentStore = useArrivalCodeStore.getState();
+            if (
+              currentStore.dismissedOrderIds.includes(orderId) ||
+              currentStore.verifiedOrderIds.includes(orderId) ||
+              detail?.is_otp_verified ||
+              (detail?.status && detail.status !== 'arrived')
+            ) {
+              return;
+            }
             const code = detail?.otp_code || arrivedOrder.otp_code;
             if (code) {
               const freshPhone = detail?.mechanic?.phone_number || mechanicPhone;
-              store.showArrivalModal({
+              currentStore.showArrivalModal({
                 orderId,
                 otpCode: String(code),
                 mechanicName: mechanicName || (detail?.mechanic ? `${detail.mechanic.first_name || ''} ${detail.mechanic.last_name || ''}`.trim() : 'Specialist Mechanic'),

@@ -1,9 +1,7 @@
 import { OTPInputProps } from "@/types/type";
-import React, { forwardRef, useEffect, useRef, useImperativeHandle } from "react";
-import { View, StyleSheet, AppState } from "react-native";
+import React, { forwardRef, useRef, useImperativeHandle } from "react";
+import { View, StyleSheet } from "react-native";
 import { OtpInput, OtpInputRef } from "react-native-otp-entry";
-import * as Clipboard from 'expo-clipboard';
-import { useIsFocused } from 'expo-router/react-navigation';
 
 const OTPInput = forwardRef(({ numberOfDigits, onComplete, countdown, keyboardType = "default", containerStyle, autoFocus = false }: OTPInputProps, ref: React.Ref<OtpInputRef>) => {
   const internalRef = useRef<OtpInputRef>(null);
@@ -14,49 +12,6 @@ const OTPInput = forwardRef(({ numberOfDigits, onComplete, countdown, keyboardTy
     setValue: (value: string) => internalRef.current?.setValue(value),
     blur: () => internalRef.current?.blur(),
   }));
-
-  const lastPastedCode = useRef<string | null>(null);
-  const isFocused = useIsFocused();
-
-  const checkClipboard = async () => {
-    if (!isFocused) return;
-    try {
-      const text = await Clipboard.getStringAsync();
-      const length = numberOfDigits || 6;
-      // If clipboard has exactly the right length and is alphanumeric, auto-paste it
-      if (text && text.length === length && /^[a-zA-Z0-9]+$/.test(text)) {
-        const upperText = text.toUpperCase();
-        // Prevent infinite loop by not pasting the same code twice automatically
-        if (lastPastedCode.current !== upperText) {
-          lastPastedCode.current = upperText;
-          internalRef.current?.setValue(upperText);
-          
-          // We call onComplete manually because programmatic setValue might not trigger onFilled
-          onComplete?.(upperText);
-        }
-      }
-    } catch (error) {
-      // Ignore clipboard errors
-    }
-  };
-
-  useEffect(() => {
-    if (isFocused) {
-      // Check clipboard on focus or mount
-      checkClipboard();
-    }
-    
-    // Also check when app comes to foreground (e.g. user went to email app to copy code and came back)
-    const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active' && isFocused) {
-        checkClipboard();
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, [numberOfDigits, isFocused]);
 
   return (
     <View style={[styles.wrapper, containerStyle]}>

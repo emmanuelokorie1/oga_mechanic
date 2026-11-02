@@ -30,7 +30,7 @@ export const TrackBookingDetailsCard: React.FC<TrackBookingDetailsCardProps> = (
       </Text>
 
       {/* Vehicle Row */}
-      <View className="flex-row items-center p-3.5 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
+      <View className="flex-row items-center p-3 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
         <View className="w-10 h-10 rounded-xl bg-gray-900 items-center justify-center mr-3">
           <TruckIcon size={20} color="#FFFFFF" />
         </View>
@@ -46,7 +46,7 @@ export const TrackBookingDetailsCard: React.FC<TrackBookingDetailsCardProps> = (
       </View>
 
       {/* Service & Budget Row */}
-      <View className="p-3.5 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
+      <View className="p-3 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
         <View className="flex-row items-center justify-between mb-1.5">
           <View className="flex-row items-center">
             <WrenchScrewdriverIcon size={16} color="#4B5563" />
@@ -64,7 +64,7 @@ export const TrackBookingDetailsCard: React.FC<TrackBookingDetailsCardProps> = (
         </View>
 
         {order.problem_description ? (
-          <View className="mt-2 p-2.5 bg-white rounded-xl border border-gray-100">
+          <View className="mt-2 p-2 bg-white rounded-xl border border-gray-100">
             <Text className="text-xs font-NunitoMedium text-gray-600 leading-relaxed italic">
               "{order.problem_description}"
             </Text>
@@ -81,7 +81,7 @@ export const TrackBookingDetailsCard: React.FC<TrackBookingDetailsCardProps> = (
 
       {/* Schedule Row */}
       {order.schedule && (
-        <View className="flex-row items-center p-3.5 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
+        <View className="flex-row items-center p-3 bg-slate-50/80 rounded-2xl border border-gray-100 mb-3">
           <View className="w-9 h-9 rounded-xl bg-blue-100 items-center justify-center mr-3 border border-blue-200">
             <CalendarIcon size={18} color="#2563EB" />
           </View>
@@ -103,14 +103,14 @@ export const TrackBookingDetailsCard: React.FC<TrackBookingDetailsCardProps> = (
       )}
 
       {/* Service Location Row */}
-      <View className="p-3.5 bg-slate-50/80 rounded-2xl border border-gray-100">
+      <View className="p-3 bg-slate-50/80 rounded-2xl border border-gray-100">
         <View className="flex-row items-center justify-between mb-2">
           <View className="flex-row items-center">
             <MapPinIconSolid size={16} color="#D30309" />
             <Text className="text-xs font-NunitoBold text-gray-700 ml-1.5">Service Location</Text>
           </View>
 
-          <View className="flex-row space-x-1.5 gap-1.5">
+          <View className="flex-row space-x-1.5 gap-1">
             <TouchableOpacity
               onPress={() => onCopyAddress(order.service_address || '')}
               className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 flex-row items-center active:scale-95"

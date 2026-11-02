@@ -354,7 +354,7 @@ const MechanicReviews = () => {
 
                       {/* Comment */}
                       {review.comment ? (
-                        <Text className="text-sm font-NunitoMedium text-gray-700 leading-6 bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100">
+                        <Text className="text-sm font-NunitoMedium text-gray-700 leading-6 bg-gray-50/70 p-3 rounded-2xl border border-gray-100">
                           "{review.comment}"
                         </Text>
                       ) : (

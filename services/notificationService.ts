@@ -255,7 +255,7 @@ export function formatBrandedNotificationCopy(
   const t = (title || '').toLowerCase();
   const b = (body || '').toLowerCase();
 
-  // 1. Job Verified (Customer confirmed repair completion - Highest priority)
+  // 1. Job Verified & Payment Settled (Customer confirmed repair / paid - Highest priority)
   if (
     t.includes('verify_completed') ||
     t.includes('verify completed') ||
@@ -264,22 +264,44 @@ export function formatBrandedNotificationCopy(
     t.includes('job verified') ||
     b.includes('job verified') ||
     t.includes('completion verified') ||
-    b.includes('completion verified')
+    b.includes('completion verified') ||
+    t.includes('payment verified') ||
+    b.includes('payment verified') ||
+    t.includes('payment successful') ||
+    b.includes('payment successful') ||
+    t.includes('earnings credited') ||
+    b.includes('earnings credited') ||
+    t.includes('verify-payment') ||
+    b.includes('verify-payment') ||
+    t.includes('settled') ||
+    b.includes('settled')
   ) {
     if (isMechanicRole) {
       return {
-        title: 'Job Verified by Customer! 🎉',
-        body: 'The customer has confirmed and verified your repair. Your payment is being processed!',
+        title: 'Repair Earnings Credited! 💰',
+        body: 'Payment received for repair. Net earnings have been credited to your wallet.',
       };
     }
     return {
-      title: 'Job Verified ✅',
-      body: 'You have confirmed the service completion. Tap to leave a review for your mechanic.',
+      title: 'Payment Successful ✅',
+      body: 'Your payment was verified. Repair completed successfully.',
     };
   }
 
   // 2. Repair Marked Completed (Mechanic finished, awaiting customer verification)
-  if (t.includes('completed') || b.includes('completed')) {
+  const isPaymentOrVerification =
+    t.includes('verify') ||
+    b.includes('verify') ||
+    t.includes('paid') ||
+    b.includes('paid') ||
+    t.includes('payment') ||
+    b.includes('payment') ||
+    t.includes('settled') ||
+    b.includes('settled') ||
+    t.includes('wallet') ||
+    b.includes('wallet');
+
+  if ((t.includes('completed') || b.includes('completed')) && !isPaymentOrVerification) {
     if (isMechanicRole) {
       return {
         title: 'Repair Marked Complete 🏁',

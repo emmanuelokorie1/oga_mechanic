@@ -65,13 +65,29 @@ export const extractMessages = (response: any): any[] => {
   return [];
 };
 
+const inFlightCommPromises = new Map<string, Promise<any>>();
+
+const dedupeInFlight = <T>(key: string, fetcher: () => Promise<T>): Promise<T> => {
+  const existing = inFlightCommPromises.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = fetcher().finally(() => {
+    inFlightCommPromises.delete(key);
+  });
+  inFlightCommPromises.set(key, promise);
+  return promise;
+};
+
 export const communicationsAPI = {
   /**
    * Retrieves all chat rooms for the authenticated user.
    */
   getChatRooms: async (): Promise<ChatRoomsResponse> => {
-    const response = await api.get(SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS);
-    return response.data;
+    return dedupeInFlight('chat-rooms', async () => {
+      const response = await api.get(SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS);
+      return response.data;
+    });
   },
 
   /**

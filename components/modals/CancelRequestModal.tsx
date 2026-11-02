@@ -162,7 +162,7 @@ const CancelRequestModal: React.FC<CancelRequestModalProps> = ({
               contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16 }}
             >
               {/* Notice Banner */}
-              <View className="flex-row items-center bg-amber-50 border border-amber-200/80 rounded-2xl p-3.5 mb-5">
+              <View className="flex-row items-center bg-amber-50 border border-amber-200/80 rounded-2xl p-3 mb-5">
                 <ExclamationCircleIcon size={20} color="#D97706" />
                 <Text className="text-xs font-NunitoSemiBold text-amber-900 flex-1 ml-2.5 leading-4">
                   Cancelling will notify the mechanic immediately and release your current booking.

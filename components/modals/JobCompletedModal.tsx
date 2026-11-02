@@ -66,7 +66,7 @@ const JobCompletedModal: React.FC<JobCompletedModalProps> = ({
 
           {/* Expected Earnings Card */}
           {formattedAmount ? (
-            <View className="w-full bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3.5 mb-5 items-center">
+            <View className="w-full bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3 mb-5 items-center">
               <Text className="text-[11px] font-NunitoBold text-emerald-700 uppercase tracking-wider mb-0.5">
                 Expected Earnings
               </Text>

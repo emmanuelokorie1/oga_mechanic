@@ -36,7 +36,19 @@ export const useRepairCompletedWatcher = () => {
 
     const store = useRepairCompletionStore.getState();
 
-    // 1. If modal is currently open, hide it if order has been settled / verified
+    const isPaymentScreen =
+      pathname?.toLowerCase().includes('payment') ||
+      pathname?.toLowerCase().includes('/pay');
+
+    // 1. If user is currently on any payment screen, ensure modal is closed and do not pop up
+    if (isPaymentScreen) {
+      if (store.isVisible) {
+        store.hideCompletionModal();
+      }
+      return;
+    }
+
+    // 2. If modal is currently open, hide it if order has been settled / verified
     if (store.isVisible && store.orderId) {
       const activeOrder = requests.find((r: any) => String(r.id) === String(store.orderId));
       if (activeOrder) {
@@ -48,7 +60,7 @@ export const useRepairCompletedWatcher = () => {
       }
     }
 
-    // 2. Find any order currently marked as 'completed' (awaiting customer review & payment)
+    // 3. Find any order currently marked as 'completed' (awaiting customer review & payment)
     const completedOrder = requests.find((r: any) => {
       const status = (r.status || '').toLowerCase();
       return status === 'completed' && !r.verify_completed_at;

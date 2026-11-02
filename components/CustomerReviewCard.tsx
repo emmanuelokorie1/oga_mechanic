@@ -71,7 +71,7 @@ const CustomerReviewCard: React.FC<CustomerReviewCardProps> = ({
         </View>
 
         {/* Bar chart */}
-        <View className="flex-1 gap-1.5">
+        <View className="flex-1 gap-1">
           {ratingData.map((item) => {
             const colors = STAR_BAR_COLORS[item.stars] || { bar: '#94a3b8', text: '#64748b' };
             return (

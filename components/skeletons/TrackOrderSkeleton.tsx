@@ -66,11 +66,11 @@ export const TrackOrderSkeleton = () => {
       {/* Details Card Placeholder */}
       <View className="mx-4 bg-white rounded-3xl p-5 border border-slate-100 shadow-xs">
         <SkeletonItem className="h-4 w-44 rounded-md mb-4" />
-        <View className="p-3.5 bg-slate-50 rounded-2xl mb-3">
+        <View className="p-3 bg-slate-50 rounded-2xl mb-3">
           <SkeletonItem className="h-4 w-3/4 rounded-md mb-2" />
           <SkeletonItem className="h-3 w-1/2 rounded-md" />
         </View>
-        <View className="p-3.5 bg-slate-50 rounded-2xl">
+        <View className="p-3 bg-slate-50 rounded-2xl">
           <SkeletonItem className="h-4 w-28 rounded-md mb-2" />
           <SkeletonItem className="h-3 w-full rounded-md" />
         </View>

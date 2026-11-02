@@ -11,6 +11,7 @@ import { router } from "expo-router";
 import { mechanicRoutes } from "@/constants/routes";
 import AnimatedPageContainer from "@/components/AnimatedPageContainer";
 import { useWallet, useEarnings } from "@/hooks/useUserProfile";
+import { useRepairRequests, useMechanicAnalytics } from "@/hooks/useRepairRequests";
 import { WalletTransaction } from "@/lib/api/user";
 import { format, isValid } from "date-fns";
 
@@ -72,11 +73,67 @@ const MechanicEarnings = () => {
     isRefetching: isEarningsRefetching,
   } = useEarnings();
 
+  const {
+    data: repairRequestsRes,
+    isLoading: isRepairsLoading,
+    refetch: refetchRepairs,
+    isRefetching: isRepairsRefetching,
+  } = useRepairRequests();
+
+  const isLoading = isWalletLoading || isEarningsLoading || isRepairsLoading;
+
   const walletData = walletResponse?.data;
-  const transactions: WalletTransaction[] = useMemo(
-    () => walletData?.transactions || [],
-    [walletData?.transactions]
-  );
+
+  // Fallback to completed repair jobs when /users/wallet/ does not include transactions
+  const transactions: WalletTransaction[] = useMemo(() => {
+    if (walletData?.transactions && walletData.transactions.length > 0) {
+      return walletData.transactions;
+    }
+
+    const rawList: any[] = Array.isArray(repairRequestsRes)
+      ? repairRequestsRes
+      : Array.isArray((repairRequestsRes as any)?.data?.results)
+      ? (repairRequestsRes as any).data.results
+      : Array.isArray((repairRequestsRes as any)?.results)
+      ? (repairRequestsRes as any).results
+      : Array.isArray((repairRequestsRes as any)?.data)
+      ? (repairRequestsRes as any).data
+      : [];
+
+    const completed = rawList.filter((r: any) => {
+      const s = (r.status || '').toLowerCase();
+      const hasVerifiedFlag =
+        s === 'verify_completed' ||
+        s === 'verified' ||
+        !!r.verify_completed_at ||
+        r.is_paid === true ||
+        (r.payment_status || '').toLowerCase() === 'paid' ||
+        (r.payment_status || '').toLowerCase() === 'success';
+
+      return hasVerifiedFlag;
+    });
+
+    return completed.map((job: any) => {
+      const rawCost = job.actual_cost || job.estimated_cost || 0;
+      const numCost = typeof rawCost === 'string' ? parseFloat(rawCost) : rawCost;
+      const vehicleDesc = [job.vehicle_make, job.vehicle_model].filter(Boolean).join(' ');
+      const title = vehicleDesc
+        ? `Repair: ${vehicleDesc}`
+        : job.problem_description
+        ? `${job.problem_description.slice(0, 32)}...`
+        : 'Completed Repair Job';
+
+      return {
+        id: String(job.id),
+        amount: isNaN(numCost) ? 0 : numCost,
+        type: 'credit' as const,
+        status: job.status,
+        description: title,
+        created_at: job.verify_completed_at || job.completed_at || job.updated_at || job.created_at || new Date().toISOString(),
+        reference: job.payment_reference || `JOB-${String(job.id).slice(0, 8)}`,
+      };
+    });
+  }, [walletData?.transactions, repairRequestsRes]);
 
   const totalBalance = useMemo(() => {
     if (!walletData?.balance) return 0;
@@ -87,20 +144,33 @@ const MechanicEarnings = () => {
     return isNaN(parsed) ? 0 : parsed;
   }, [walletData?.balance]);
 
+  const {
+    data: analyticsResponse,
+    refetch: refetchAnalytics,
+  } = useMechanicAnalytics();
+
   const mechanicEarnings = earningsResponse?.data?.mechanic_earnings;
   const pendingEarned = useMemo(() => {
     const val = parseFloat(mechanicEarnings?.pending_earnings || "0");
     return isNaN(val) ? 0 : val;
   }, [mechanicEarnings?.pending_earnings]);
 
-  const completedTasks = mechanicEarnings?.completed_tasks || 0;
+  const analyticsSummary = analyticsResponse?.data?.summary || analyticsResponse?.summary || {};
+  const completedTasks =
+    analyticsSummary.completed_repair_requests != null
+      ? Number(analyticsSummary.completed_repair_requests)
+      : mechanicEarnings?.completed_tasks || 0;
 
-  const isLoading = isWalletLoading || isEarningsLoading;
-  const isRefetching = isWalletRefetching || isEarningsRefetching;
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const refetch = useCallback(async () => {
-    await Promise.all([refetchWallet(), refetchEarnings()]);
-  }, [refetchWallet, refetchEarnings]);
+    setIsManualRefreshing(true);
+    try {
+      await Promise.all([refetchWallet(), refetchEarnings(), refetchRepairs(), refetchAnalytics()]);
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  }, [refetchWallet, refetchEarnings, refetchRepairs, refetchAnalytics]);
 
   // Categorize transactions (memoized)
   const { todayTransactions, yesterdayTransactions, otherTransactions } =
@@ -138,32 +208,32 @@ const MechanicEarnings = () => {
     }, [transactions]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <StatusBar style="dark" />
 
-      <AnimatedPageContainer animationType="fadeInDown" duration={500}>
+      {/* Clean Fixed Header */}
+      <View className="px-5 py-3 bg-white border-b border-gray-100 flex-row items-center justify-center">
+        <Text className="text-xl font-NunitoBold text-gray-900 text-center">
+          Earnings
+        </Text>
+      </View>
+
+      <AnimatedPageContainer animationType="fadeInDown" duration={500} className="flex-1 bg-gray-50">
         <ScrollView
-          className="flex-1"
+          className="flex-1 bg-gray-50"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingBottom: LAYOUT.SCROLL_PADDING_BOTTOM,
           }}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
+              refreshing={isManualRefreshing}
               onRefresh={refetch}
               tintColor="#B91C1C"
               colors={["#B91C1C"]}
             />
           }
         >
-          {/* Header */}
-          <View className="px-5 py-2 bg-white">
-            <Text className="text-xl font-NunitoBold text-gray-900 text-center">
-              Earnings
-            </Text>
-          </View>
-
           <View className="px-5 py-6">
             {/* Balance Card */}
             <LinearGradient

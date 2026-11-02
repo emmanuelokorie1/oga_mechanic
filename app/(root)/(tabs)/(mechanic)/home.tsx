@@ -24,7 +24,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Navbar from "@/components/Navbar";
 import MechanicActionConfirmationModal, { MechanicActionType } from "@/components/modals/MechanicActionConfirmationModal";
 import { useRepairRequests, useAcceptRepairRequest, useDeclineRepairRequest, useMechanicAnalytics } from "@/hooks/useRepairRequests";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { mechanicAPI } from "@/lib/api/mechanic";
 import { getApiErrorMessage } from "@/utils/errorMessages";
 import AnimatedErrorCard from "@/components/AnimatedErrorCard";
@@ -33,12 +33,9 @@ import ProfileCompletionModal from "@/components/modals/ProfileCompletionModal";
 import KYCBanner from "@/components/KYCBanner";
 import AnimatedPageContainer from "@/components/AnimatedPageContainer";
 import BiddingCarousel from "@/components/bidding/BiddingCarousel";
-import { usePrefetchShop } from "@/hooks/useProducts";
 
 import SpecialistIconBtn from "@/components/SpecialistIconBtn";
-import { useMechanicOrderNotifications } from "@/hooks/useMechanicOrderNotifications";
 import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
-import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
 import Toast from 'react-native-toast-message';
 import { useNotificationStore } from "@/stores/notificationStore";
 import { NewOrderBanner, MechanicRequestItem } from "@/components/NewOrderBanner";
@@ -154,49 +151,66 @@ interface MetricCardProps {
   value: number;
   sublabel: string;
   accentColor?: string;
+  onPress?: () => void;
 }
 
-const MetricCard = ({ label, value, sublabel, accentColor = '#D30309' }: MetricCardProps) => (
-  <View
-    className="flex-1 bg-white rounded-xl border border-gray-200 items-center justify-between py-2.5 px-1.5 shadow-sm"
-    style={{ minHeight: 112 }}
-  >
-    <View style={{ minHeight: 26, justifyContent: 'center', alignItems: 'center' }}>
-      <Text
-        numberOfLines={2}
-        className="text-[10px] font-NunitoBold text-slate-500 uppercase tracking-wide text-center"
-      >
-        {label}
-      </Text>
-    </View>
-    {/* accentColor must stay inline — Tailwind can't resolve dynamic color values at runtime */}
-    <Text
-      style={{
-        fontSize: 22,
-        fontFamily: 'NunitoExtraBold',
-        color: accentColor,
-        lineHeight: 26,
-        marginVertical: 2,
-      }}
+const MetricCard = ({ label, value, sublabel, accentColor = '#D30309', onPress }: MetricCardProps) => {
+  const content = (
+    <View
+      className="flex-1 bg-white rounded-xl border border-gray-200 items-center justify-between py-2.5 px-1.5 shadow-sm"
+      style={{ minHeight: 112 }}
     >
-      {value}
-    </Text>
-    <View style={{ minHeight: 26, justifyContent: 'center', alignItems: 'center' }}>
+      <View style={{ minHeight: 26, justifyContent: 'center', alignItems: 'center' }}>
+        <Text
+          numberOfLines={2}
+          className="text-[10px] font-NunitoBold text-slate-500 uppercase tracking-wide text-center"
+        >
+          {label}
+        </Text>
+      </View>
+      {/* accentColor must stay inline — Tailwind can't resolve dynamic color values at runtime */}
       <Text
-        numberOfLines={2}
-        className="text-[10px] font-NunitoMedium text-slate-500 text-center leading-tight"
+        style={{
+          fontSize: 22,
+          fontFamily: 'NunitoExtraBold',
+          color: accentColor,
+          lineHeight: 26,
+          marginVertical: 2,
+        }}
       >
-        {sublabel}
+        {value}
       </Text>
+      <View style={{ minHeight: 26, justifyContent: 'center', alignItems: 'center' }}>
+        <Text
+          numberOfLines={2}
+          className="text-[10px] font-NunitoMedium text-slate-500 text-center leading-tight"
+        >
+          {sublabel}
+        </Text>
+      </View>
     </View>
-  </View>
-);
+  );
+
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.75}
+        className="flex-1"
+      >
+        {content}
+      </TouchableOpacity>
+    );
+  }
+
+  return content;
+};
 
 import { useDoubleBackToExit } from "@/hooks/useDoubleBackToExit";
 
 const MechanicHome = () => {
   useDoubleBackToExit();
-  usePrefetchShop();
+  const queryClient = useQueryClient();
 
   const primaryProfile = usePrimaryUserProfile();
   const mechanicProfile = useMechanicProfile(true); // Always enabled on mechanic home
@@ -204,12 +218,6 @@ const MechanicHome = () => {
   const profileData = (mechanicProfile.data || primaryProfile.data) as any;
   const profileLoading = mechanicProfile.isLoading && !mechanicProfile.data; // Only show strictly loading if we have no data
   const isMechanic = true;
-
-  // ── Notifications ──────────────────────────────────────────────────────────
-  // Sync push device token on mount (deduplicated globally)
-  useEffect(() => {
-    registerPushNotificationsAndSyncDevice();
-  }, []);
 
   const isProfileComplete = useProfileStore((state) => state.isProfileComplete);
   const setIsProfileComplete = useProfileStore((state) => state.setIsProfileComplete);
@@ -275,20 +283,6 @@ const MechanicHome = () => {
     refetch: refetchRequests
   } = useRepairRequests(undefined, isMechanic);
 
-  // Query for vehicle expertise
-  const {
-    data: expertiseData,
-    isLoading: isExpertiseLoading,
-    refetch: refetchExpertise
-  } = useQuery({
-    queryKey: ["vehicleExpertise"],
-    queryFn: () => mechanicAPI.getVehicleExpertise(),
-    enabled: !!isMechanic,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const expertise = expertiseData?.results || expertiseData?.data || (Array.isArray(expertiseData) ? expertiseData : []);
-
   // Fetch mechanic analytics from API
   const {
     data: analyticsData,
@@ -297,31 +291,21 @@ const MechanicHome = () => {
   } = useMechanicAnalytics(isMechanic);
 
   // ── Screen Focus & AppState Re-validation ──────────────────────────────────
-  const refetchRequestsRef = useRef(refetchRequests);
-  refetchRequestsRef.current = refetchRequests;
-
-  const refetchAnalyticsRef = useRef(refetchAnalytics);
-  refetchAnalyticsRef.current = refetchAnalytics;
-
-  const refetchExpertiseRef = useRef(refetchExpertise);
-  refetchExpertiseRef.current = refetchExpertise;
-
   const isInitialLoadRef = useRef(true);
 
-  // Auto-refresh requests & analytics once when returning to this tab (skip initial mount to avoid duplicate calls)
+  // Auto-refresh requests & analytics once when returning to this tab only if queries are stale
   useFocusEffect(
     useCallback(() => {
       if (isInitialLoadRef.current) {
         isInitialLoadRef.current = false;
         return;
       }
-      refetchRequestsRef.current();
-      refetchAnalyticsRef.current();
-      refetchExpertiseRef.current();
-    }, [])
+      queryClient.refetchQueries({ queryKey: ['mechanic', 'repair-requests'], stale: true });
+      queryClient.refetchQueries({ queryKey: ['mechanic', 'analytics'], stale: true });
+    }, [queryClient])
   );
 
-  // Auto-refresh when bringing the app to foreground from background/sleep
+  // Auto-refresh when bringing the app to foreground from background/sleep (stale queries only)
   useEffect(() => {
     let wasBackground = false;
     const subscription = AppState.addEventListener('change', (nextAppState) => {
@@ -329,15 +313,14 @@ const MechanicHome = () => {
         wasBackground = true;
       } else if (nextAppState === 'active' && wasBackground) {
         wasBackground = false;
-        refetchRequestsRef.current();
-        refetchAnalyticsRef.current();
-        refetchExpertiseRef.current();
+        queryClient.refetchQueries({ queryKey: ['mechanic', 'repair-requests'], stale: true });
+        queryClient.refetchQueries({ queryKey: ['mechanic', 'analytics'], stale: true });
       }
     });
     return () => {
       subscription.remove();
     };
-  }, []);
+  }, [queryClient]);
 
   // Fetch vehicle makes to resolve make/model names
   const { data: vehicleMakes } = useVehicleMakes();
@@ -885,25 +868,26 @@ const MechanicHome = () => {
 
     const totalRequests = Number(summary.total_repair_requests || 0);
 
-    // Completed: include verified jobs which count as completed in the workflow
+    // Completed requests (use backend summary if available; fallback to statusCounts)
     const completedRequests =
-      Number(summary.completed_repair_requests || 0) +
-      Number(statusCounts.verify_completed || 0) +
-      Number(statusCounts.completed || 0);
+      summary.completed_repair_requests != null
+        ? Number(summary.completed_repair_requests)
+        : Number(statusCounts.verify_completed || 0) + Number(statusCounts.completed || 0);
 
-    // In-progress / Active: accepted + in_transit + arrived + in_progress
+    // In-progress / Active requests
     const inProgressRequests =
-      Number(summary.in_progress_repair_requests || 0) +
-      Number(statusCounts.in_progress || 0) +
-      Number(statusCounts.accepted || 0) +
-      Number(statusCounts.in_transit || 0) +
-      Number(statusCounts.arrived || 0);
+      summary.in_progress_repair_requests != null
+        ? Number(summary.in_progress_repair_requests)
+        : Number(statusCounts.in_progress || 0) +
+          Number(statusCounts.accepted || 0) +
+          Number(statusCounts.in_transit || 0) +
+          Number(statusCounts.arrived || 0);
 
-    // Cancelled / Declined
+    // Cancelled / Declined requests
     const cancelledRequests =
-      Number(summary.cancelled_repair_requests || 0) +
-      Number(statusCounts.cancelled || 0) +
-      Number(statusCounts.declined || 0);
+      summary.cancelled_repair_requests != null
+        ? Number(summary.cancelled_repair_requests)
+        : Number(statusCounts.cancelled || 0) + Number(statusCounts.declined || 0);
 
     // Completion Rate
     const completionRate = totalRequests > 0
@@ -953,28 +937,6 @@ const MechanicHome = () => {
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       <StatusBar style="dark" />
-      
-      <NewOrderBanner 
-        orders={activeOrders} 
-        onClose={() => setActiveOrders([])}
-        onDismissOrder={(orderId) => {
-          setActiveOrders((prev) => prev.filter((o) => o.id !== orderId));
-        }}
-        onView={(order) => {
-          setActiveOrders((prev) => prev.filter((o) => o.id !== order.id));
-          if (order.id) {
-            handleView(order.id);
-          }
-        }}
-        onAccept={(orderId) => {
-          setActiveOrders((prev) => prev.filter((o) => o.id !== orderId));
-          handleAccept(orderId);
-        }}
-        onDecline={(orderId) => {
-          setActiveOrders((prev) => prev.filter((o) => o.id !== orderId));
-          handleDecline(orderId);
-        }}
-      />
 
       {/* Floating Chat Specialist */}
       <View style={{ position: 'absolute', bottom: LAYOUT.SCROLL_PADDING_BOTTOM - 5, right: 20, zIndex: 1000 }}>
@@ -994,11 +956,10 @@ const MechanicHome = () => {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={requestsLoading || analyticsLoading || isExpertiseLoading}
+            refreshing={requestsLoading || analyticsLoading}
             onRefresh={() => {
               refetchRequests();
               refetchAnalytics();
-              refetchExpertise();
             }}
             colors={['#D30309']}
             tintColor="#D30309"
@@ -1028,18 +989,21 @@ const MechanicHome = () => {
                   value={analytics.totalRequests}
                   sublabel={analytics.last7Days > 0 ? `${analytics.last7Days} this week` : "received"}
                   accentColor="#0F172A"
+                  onPress={() => router.push({ pathname: mechanicRoutes.order as any, params: { tab: 'all' } })}
                 />
                 <MetricCard
                   label="Completed"
                   value={analytics.completedRequests}
                   sublabel={analytics.completionRate > 0 ? `${analytics.completionRate}% rate` : "tasks finished"}
                   accentColor="#16A34A"
+                  onPress={() => router.push({ pathname: mechanicRoutes.order as any, params: { tab: 'completed' } })}
                 />
                 <MetricCard
                   label="In Progress"
                   value={analytics.inProgressRequests}
                   sublabel={analytics.inProgressRequests > 0 ? "active tasks" : "ready for jobs"}
                   accentColor="#D30309"
+                  onPress={() => router.push({ pathname: mechanicRoutes.order as any, params: { tab: 'in_progress' } })}
                 />
               </>
             )}

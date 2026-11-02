@@ -10,8 +10,8 @@ import { usePaymentPolling } from "@/hooks/usePayment";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { mechanicAPI } from "@/lib/api/mechanic";
 
-// Payment timeout in milliseconds (5 minutes)
-const PAYMENT_TIMEOUT_MS = 300000;
+// Payment timeout in milliseconds (20 seconds)
+const PAYMENT_TIMEOUT_MS = 20000;
 
 const Payment = () => {
   const params = useLocalSearchParams();
@@ -20,6 +20,9 @@ const Payment = () => {
   const [isVerifying, setIsVerifying] = useState(false);
   const webViewRef = useRef<WebView>(null);
   const hasNavigatedRef = useRef(false);
+  const isVerifyingRef = useRef(false);
+  const hasVerifiedRef = useRef(false);
+  const verifyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const paymentUrl = params.paymentUrl as string;
   const orderId = params.orderId as string;
@@ -30,18 +33,37 @@ const Payment = () => {
 
   // Navigate to result screen with status
   const navigateToResult = useCallback(async (status: 'success' | 'failed' | 'pending', message: string) => {
+    if (verifyTimeoutRef.current) {
+      clearTimeout(verifyTimeoutRef.current);
+      verifyTimeoutRef.current = null;
+    }
     stopPollingRef.current();
+    setIsVerifying(false);
     
     // If mechanic order and payment succeeded, ensure completion is verified on backend
-    if (status === 'success' && (orderType === 'mechanic' || orderType === 'repair_request') && orderId) {
+    // BUT only if verifyPayment hasn't already verified it!
+    if (
+      status === 'success' && 
+      (orderType === 'mechanic' || orderType === 'repair_request') && 
+      orderId && 
+      !hasVerifiedRef.current
+    ) {
+      hasVerifiedRef.current = true;
       try {
-        await mechanicAPI.verifyRepairCompletion(orderId, {
-          payment_method: 'online',
-          payment_reference: paymentReference,
-        });
+        await mechanicAPI.verifyRepairPayment(orderId, paymentReference);
       } catch (err) {
-        console.warn('Auto-verify mechanic repair completion notice:', err);
+        console.warn('Verify mechanic repair payment error, attempting fallback completion:', err);
+        try {
+          await mechanicAPI.verifyRepairCompletion(orderId, {
+            payment_method: 'online',
+            payment_reference: paymentReference,
+          });
+        } catch (fallbackErr) {
+          console.warn('Auto-verify mechanic repair completion notice:', fallbackErr);
+        }
       }
+    } else if (status === 'success') {
+      hasVerifiedRef.current = true;
     }
 
     router.replace({
@@ -66,18 +88,20 @@ const Payment = () => {
   } = usePaymentPolling({
     reference: paymentReference,
     orderId: orderId,
+    orderType: orderType,
     timeoutMs: PAYMENT_TIMEOUT_MS,
     pollIntervalMs: 5000,
     onSuccess: (result) => {
+      hasVerifiedRef.current = true;
       if (!hasNavigatedRef.current) {
         hasNavigatedRef.current = true;
-        navigateToResult('success', result.data?.gateway_response || 'Payment successful!');
+        navigateToResult('success', result?.data?.gateway_response || result?.message || 'Payment successful!');
       }
     },
     onFailed: (result) => {
       if (!hasNavigatedRef.current) {
         hasNavigatedRef.current = true;
-        navigateToResult('failed', result.data?.gateway_response || 'Payment failed. Please try again.');
+        navigateToResult('failed', result?.data?.gateway_response || result?.message || 'Payment failed. Please try again.');
       }
     },
     onTimeout: () => {
@@ -96,6 +120,26 @@ const Payment = () => {
   // Handle back button press - confirm before leaving payment
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isVerifying || isPolling) {
+        Alert.alert(
+          'Verification in progress',
+          'Payment confirmation is still processing. Do you want to return to your order details?',
+          [
+            { text: 'Wait', style: 'cancel' },
+            {
+              text: 'View Order',
+              onPress: () => {
+                hasNavigatedRef.current = true;
+                setIsVerifying(false);
+                stopPollingRef.current();
+                navigateToResult('pending', 'Payment verification was deferred. Please check your order status.');
+              },
+            },
+          ]
+        );
+        return true;
+      }
+
       Alert.alert(
         'Cancel Payment?',
         'Are you sure you want to cancel this payment? Your order may not be processed.',
@@ -114,8 +158,14 @@ const Payment = () => {
       return true;
     });
 
-    return () => backHandler.remove();
-  }, [stopPolling]);
+    return () => {
+      backHandler.remove();
+      if (verifyTimeoutRef.current) {
+        clearTimeout(verifyTimeoutRef.current);
+        verifyTimeoutRef.current = null;
+      }
+    };
+  }, [stopPolling, isVerifying, isPolling, navigateToResult]);
 
   const handleWebViewLoad = () => {
     setLoading(false);
@@ -128,25 +178,55 @@ const Payment = () => {
     setLoading(false);
   };
 
-  // Verify payment once and navigate
+  // Verify payment once and navigate with safety timeout
   const verifyPaymentAndNavigate = useCallback(async () => {
-    try {
-      const result = await verifyPayment();
-      // Result is handled by the polling hook callbacks
-    } catch (error) {
-      // If verification fails, still navigate but let user know to check status
+    if (hasNavigatedRef.current || hasVerifiedRef.current || isVerifyingRef.current) {
+      return;
+    }
+    isVerifyingRef.current = true;
+    setIsVerifying(true);
+    stopPollingRef.current();
+
+    // Safety timeout in case backend/gateway hangs: 15s max waiting
+    if (verifyTimeoutRef.current) {
+      clearTimeout(verifyTimeoutRef.current);
+    }
+    verifyTimeoutRef.current = setTimeout(() => {
       if (!hasNavigatedRef.current) {
         hasNavigatedRef.current = true;
+        isVerifyingRef.current = false;
+        setIsVerifying(false);
+        navigateToResult(
+          'pending',
+          'Payment verification is taking longer than expected. Please check your order status.'
+        );
+      }
+    }, 15000);
+
+    try {
+      const handled = await verifyPayment();
+      if (handled) {
+        hasVerifiedRef.current = true;
+      } else if (!hasNavigatedRef.current) {
+        // If initial call was still pending, start polling loop
+        isVerifyingRef.current = false;
+        startPolling();
+      }
+    } catch (error) {
+      isVerifyingRef.current = false;
+      if (!hasNavigatedRef.current) {
+        hasNavigatedRef.current = true;
+        setIsVerifying(false);
         navigateToResult('pending', 'Payment status unclear. Please check your orders.');
       }
     }
-  }, [verifyPayment, navigateToResult]);
+  }, [verifyPayment, startPolling, navigateToResult]);
 
   // Handle navigation state changes in WebView
   const handleNavigationStateChange = useCallback((navState: any) => {
     const { url, title } = navState;
 
-    if (!url || hasNavigatedRef.current) return;
+    if (!url || hasNavigatedRef.current || hasVerifiedRef.current || isVerifyingRef.current) return;
 
     const urlLower = url.toLowerCase();
     const titleLower = (title || '').toLowerCase();
@@ -169,24 +249,20 @@ const Payment = () => {
         const searchParams = new URLSearchParams(query);
         const status = searchParams.get('status');
         if (status === 'success' || status === 'successful') {
-          setIsVerifying(true);
           verifyPaymentAndNavigate();
         }
         return;
       }
 
       const status = urlParams.searchParams.get('status');
-      const reference = urlParams.searchParams.get('reference');
 
       if (status === 'success' || status === 'successful') {
-        setIsVerifying(true);
         verifyPaymentAndNavigate();
       } else if (status === 'failed' || status === 'cancelled') {
         hasNavigatedRef.current = true;
         navigateToResult('failed', 'Payment was not completed. Please try again.');
       } else {
         // Unknown status, verify to be safe
-        setIsVerifying(true);
         verifyPaymentAndNavigate();
       }
       return;
@@ -245,8 +321,6 @@ const Payment = () => {
 
     if (isSuccessUrl || isSuccessTitle) {
       console.log('Payment success detected, verifying...');
-      // Payment appears successful, but verify with server
-      setIsVerifying(true);
       verifyPaymentAndNavigate();
     } else if (isFailureUrl || isFailureTitle) {
       console.log('Payment failure detected');
@@ -327,6 +401,28 @@ const Payment = () => {
             subMessage="Please wait while we confirm your transaction with the payment provider. This may take a few moments."
             size="large"
         />
+        <View className="items-center px-6 mt-6">
+          <TouchableOpacity
+            onPress={() => {
+              if (!hasNavigatedRef.current) {
+                hasNavigatedRef.current = true;
+                setIsVerifying(false);
+                stopPollingRef.current();
+                navigateToResult(
+                  'pending',
+                  'Payment verification was deferred. Please check your order status.'
+                );
+              }
+            }}
+            className="py-3 px-6 bg-gray-100 rounded-xl"
+            activeOpacity={0.7}
+          >
+            <Text className="text-gray-700 font-NunitoBold text-xs">
+              Taking too long? View Order Status
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         <View className="absolute bottom-16 left-6 right-6 p-4 bg-primary-50 rounded-2xl border border-primary-100">
             <Text className="text-primary-800 text-center font-NunitoBold text-xs">
               ⚠️ Please do not close this screen or press back while we complete your order.

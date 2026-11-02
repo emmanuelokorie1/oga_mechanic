@@ -396,8 +396,15 @@ const GlobalNotificationBanner = () => {
     }
   };
 
+  const isPaymentScreen = pathname?.toLowerCase().includes('payment');
+
   useEffect(() => {
-    if (isVisible && !isHistoryModalVisible) {
+    if (isPaymentScreen && isVisible) {
+      hideNotification();
+      return;
+    }
+
+    if (isVisible && !isHistoryModalVisible && !isPaymentScreen) {
       Animated.spring(translateY, {
         toValue: Platform.OS === 'ios' ? insets.top + 8 : insets.top + 14,
         useNativeDriver: true,
@@ -411,7 +418,7 @@ const GlobalNotificationBanner = () => {
         useNativeDriver: true,
       }).start();
     }
-  }, [isVisible, isHistoryModalVisible, insets.top]);
+  }, [isVisible, isHistoryModalVisible, insets.top, isPaymentScreen, hideNotification]);
 
   // ── Backend Pagination Query ──────────────────────────────────────────────
   const {
@@ -472,10 +479,15 @@ const GlobalNotificationBanner = () => {
     );
   };
 
+  if (isPaymentScreen) {
+    return null;
+  }
+
   return (
     <>
       {/* 1. The Elevated Floating In-App Dropdown Banner */}
       <Animated.View
+        pointerEvents={isVisible ? 'auto' : 'none'}
         style={{
           position: 'absolute',
           top: 0,
@@ -489,7 +501,7 @@ const GlobalNotificationBanner = () => {
           activeOpacity={0.92}
           onPress={() => handleNavigation(bannerData)}
           onLongPress={() => toggleHistoryModal(true)}
-          className="bg-white rounded-[22px] p-3.5 border border-slate-200/90 overflow-hidden"
+          className="bg-white rounded-[22px] p-3 border border-slate-200/90 overflow-hidden"
           style={{
             shadowColor: '#000000',
             shadowOffset: { width: 0, height: 10 },

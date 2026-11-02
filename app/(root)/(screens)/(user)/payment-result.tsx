@@ -1,4 +1,4 @@
-
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -10,21 +10,33 @@ import {
   Dimensions,
   Easing,
   BackHandler,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
 import BackArrowBtn from "@/components/BackArrowBtn";
 import { routes } from "@/constants/routes";
-import { NairaCurrency } from "@/utils/useCurrencyFormatter";
 import { useVerifyPayment } from "@/hooks/usePayment";
-import { useEffect, useRef, useState } from "react";
+import { useNotificationStore } from "@/stores/notificationStore";
+import Toast from "react-native-toast-message";
+import MechanicReviewModal from "@/components/modals/MechanicReviewModal";
+import { useRepairRequestDetail, useRateRepairRequest } from "@/hooks/useRepairRequests";
+import { useCreateMechanicReview } from "@/hooks/useMechanics";
+import { SparklesIcon } from "react-native-heroicons/outline";
 import {
   CheckCircleIcon,
   XCircleIcon,
   ClockIcon,
-  InformationCircleIcon,
+  ShieldCheckIcon,
+  DocumentDuplicateIcon,
+  CheckIcon,
+  LockClosedIcon,
   EnvelopeIcon,
+  ArrowRightIcon,
+  StarIcon,
 } from "react-native-heroicons/solid";
 
 const { width } = Dimensions.get("window");
@@ -35,107 +47,67 @@ type StatusKey = "success" | "failed" | "pending" | "verifying";
 
 interface StatusConfig {
   gradientColors: readonly [string, string, string];
+  sealColors: readonly [string, string, string];
   accentColor: string;
-  iconBg: string;
-  pillBg: string;
-  pillText: string;
+  badgeBg: string;
+  badgeText: string;
   badgeLabel: string;
   title: string;
-  ctaPrimary: string;
   ctaPrimaryBg: readonly [string, string];
-  ctaSecondary?: string;
-  footerIcon: "envelope" | "info";
+  ctaText: string;
   footerText: string;
 }
 
 const STATUS_MAP: Record<StatusKey, StatusConfig> = {
   success: {
-    gradientColors: ["#f0fdf4", "#dcfce7", "#ffffff"],
-    accentColor: "#16a34a",
-    iconBg: "#bbf7d0",
-    pillBg: "#dcfce7",
-    pillText: "#15803d",
-    badgeLabel: "Paid",
+    gradientColors: ["#F0FDF4", "#F8FAFC", "#FFFFFF"],
+    sealColors: ["#10B981", "#059669", "#047857"],
+    accentColor: "#059669",
+    badgeBg: "#DCFCE7",
+    badgeText: "#15803D",
+    badgeLabel: "Settled",
     title: "Payment Successful",
-    ctaPrimary: "Keep Shopping",
-    ctaPrimaryBg: ["#16a34a", "#15803d"],
-    ctaSecondary: "View Orders",
-    footerIcon: "envelope",
-    footerText: "A receipt has been sent to your email",
+    ctaPrimaryBg: ["#D30309", "#A80207"],
+    ctaText: "Return to Order & Review",
+    footerText: "256-bit encrypted • Official receipt sent to your email",
   },
   failed: {
-    gradientColors: ["#fff1f2", "#ffe4e6", "#ffffff"],
-    accentColor: "#dc2626",
-    iconBg: "#fecaca",
-    pillBg: "#fee2e2",
-    pillText: "#b91c1c",
+    gradientColors: ["#FFF1F2", "#F8FAFC", "#FFFFFF"],
+    sealColors: ["#F87171", "#DC2626", "#B91C1C"],
+    accentColor: "#DC2626",
+    badgeBg: "#FEE2E2",
+    badgeText: "#B91C1C",
     badgeLabel: "Failed",
     title: "Payment Failed",
-    ctaPrimary: "Try Again",
-    ctaPrimaryBg: ["#dc2626", "#b91c1c"],
-    footerIcon: "info",
-    footerText: "Contact support if the issue persists",
+    ctaPrimaryBg: ["#DC2626", "#B91C1C"],
+    ctaText: "Try Again",
+    footerText: "Please check your network or try a different card",
   },
   pending: {
-    gradientColors: ["#fffbeb", "#fef3c7", "#ffffff"],
-    accentColor: "#d97706",
-    iconBg: "#fde68a",
-    pillBg: "#fef3c7",
-    pillText: "#92400e",
+    gradientColors: ["#FFFBEB", "#F8FAFC", "#FFFFFF"],
+    sealColors: ["#FBBF24", "#D97706", "#B45309"],
+    accentColor: "#D97706",
+    badgeBg: "#FEF3C7",
+    badgeText: "#92400E",
     badgeLabel: "Pending",
     title: "Awaiting Confirmation",
-    ctaPrimary: "Go Home",
-    ctaPrimaryBg: ["#d97706", "#b45309"],
-    footerIcon: "info",
-    footerText: "We'll notify you when your payment clears",
+    ctaPrimaryBg: ["#D97706", "#B45309"],
+    ctaText: "Return to Order",
+    footerText: "We are confirming payment with your bank",
   },
   verifying: {
-    gradientColors: ["#eff6ff", "#dbeafe", "#ffffff"],
-    accentColor: "#2563eb",
-    iconBg: "#bfdbfe",
-    pillBg: "#dbeafe",
-    pillText: "#1d4ed8",
+    gradientColors: ["#EFF6FF", "#F8FAFC", "#FFFFFF"],
+    sealColors: ["#60A5FA", "#2563EB", "#1D4ED8"],
+    accentColor: "#2563EB",
+    badgeBg: "#DBEAFE",
+    badgeText: "#1D4ED8",
     badgeLabel: "Verifying",
-    title: "Verifying Payment",
-    ctaPrimary: "",
-    ctaPrimaryBg: ["#2563eb", "#1d4ed8"],
-    footerIcon: "info",
-    footerText: "Please keep this screen open",
+    title: "Verifying Settlement",
+    ctaPrimaryBg: ["#2563EB", "#1D4ED8"],
+    ctaText: "Please wait...",
+    footerText: "Securely verifying transaction with Paystack",
   },
 };
-
-// ─── Dot Row (receipt divider) ────────────────────────────────────────────────
-
-const DashedDivider = ({ color }: { color: string }) => (
-  <View style={styles.dashedRow}>
-    {Array.from({ length: 28 }).map((_: any, i: number) => (
-      <View key={i} style={[styles.dot, { backgroundColor: color }]} />
-    ))}
-  </View>
-);
-
-// ─── Receipt Row ──────────────────────────────────────────────────────────────
-
-const ReceiptRow = ({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) => (
-  <View style={styles.receiptRow}>
-    <Text style={styles.receiptLabel}>{label}</Text>
-    <Text
-      style={[styles.receiptValue, mono && styles.receiptMono]}
-      numberOfLines={1}
-      ellipsizeMode="middle"
-    >
-      {value}
-    </Text>
-  </View>
-);
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -147,43 +119,62 @@ const PaymentResult = () => {
   const totalAmount = params.totalAmount as string;
   const paymentReference = params.paymentReference as string;
   const initialMessage = params.message as string;
+  const orderType = params.orderType as string | undefined;
 
   const [status, setStatus] = useState(initialStatus);
   const [message, setMessage] = useState(initialMessage);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
   const [isVerifying, setIsVerifying] = useState(
     initialStatus === "pending" && !!paymentReference
   );
 
-  const { data: verificationData, isLoading, error, refetch } = useVerifyPayment(
+  // Hide any pending notification toasts on payment result mount
+  useEffect(() => {
+    useNotificationStore.getState().hideNotification();
+  }, []);
+
+  const { data: verificationData, isLoading, error } = useVerifyPayment(
     paymentReference,
-    { enabled: initialStatus === "pending" && !!paymentReference }
+    {
+      enabled: initialStatus === "pending" && !!paymentReference,
+      orderId,
+      orderType,
+    }
   );
 
-  // ── Animations ──
-  const scaleAnim = useRef(new Animated.Value(0.6)).current;
+  // Animations
+  const scaleAnim = useRef(new Animated.Value(0.7)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(40)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    // Entrance
+    try {
+      if (status === "success") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } else if (status === "failed") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
+    } catch {}
+
     Animated.parallel([
       Animated.spring(scaleAnim, {
         toValue: 1,
-        tension: 60,
-        friction: 7,
+        tension: 65,
+        friction: 8,
         useNativeDriver: true,
       }),
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 500,
-        easing: Easing.out(Easing.quad),
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 500,
-        easing: Easing.out(Easing.quad),
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
@@ -191,18 +182,17 @@ const PaymentResult = () => {
 
   useEffect(() => {
     if (isVerifying || isLoading) {
-      // Pulse loop for icon while loading
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.12,
-            duration: 700,
+            toValue: 1.08,
+            duration: 800,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 700,
+            duration: 800,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
@@ -215,15 +205,23 @@ const PaymentResult = () => {
   }, [isVerifying, isLoading]);
 
   useEffect(() => {
-    if (verificationData?.data) {
-      const ps = verificationData.data.payment_status?.toLowerCase();
-      if (["success", "paid", "successful"].includes(ps)) {
+    if (verificationData) {
+      const ps = (
+        verificationData.data?.payment_status ||
+        verificationData.payment_status ||
+        (verificationData.status === true ? "success" : "") ||
+        ""
+      ).toString().toLowerCase();
+
+      if (["success", "paid", "successful"].includes(ps) || verificationData.status === true) {
         setStatus("success");
-        setMessage("Your payment has been verified successfully!");
-      } else if (["failed", "cancelled"].includes(ps)) {
+        setMessage("Payment verified successfully. Net earnings credited to mechanic wallet. Repair order completed.");
+      } else if (["failed", "cancelled"].includes(ps) || verificationData.status === false) {
         setStatus("failed");
         setMessage(
-          verificationData.data.gateway_response || "Payment was not completed."
+          verificationData.data?.gateway_response ||
+          verificationData.message ||
+          "Payment was not completed."
         );
       }
       setIsVerifying(false);
@@ -242,19 +240,105 @@ const PaymentResult = () => {
       : "failed";
 
   const cfg = STATUS_MAP[resolvedKey];
-
   const isSuccess = resolvedKey === "success";
   const isFailed = resolvedKey === "failed";
   const isPending = resolvedKey === "pending";
   const isVerifyingState = resolvedKey === "verifying";
 
-  const isMechanicOrder = params?.orderType === 'mechanic' || params?.orderType === 'repair_request';
+  const isMechanicOrder =
+    orderType === "mechanic" ||
+    orderType === "repair_request" ||
+    params?.orderType === "mechanic";
+
+  // Query order detail to populate mechanic info for review
+  const { data: repairDetailRes } = useRepairRequestDetail(
+    isMechanicOrder && orderId ? orderId : undefined
+  );
+  const repairDetail = repairDetailRes?.data;
+  const mechObj = repairDetail?.mechanic;
+  const targetMechanicId =
+    mechObj?.user?.id?.toString() ||
+    mechObj?.user_id?.toString() ||
+    mechObj?.id?.toString() ||
+    repairDetail?.mechanic_id?.toString() ||
+    "";
+  const targetMechanicName = mechObj
+    ? `${mechObj.first_name || ""} ${mechObj.last_name || ""}`.trim() || "Specialist Mechanic"
+    : "Specialist Mechanic";
+  const targetMechanicImage =
+    mechObj?.selfie || mechObj?.avatar || mechObj?.profile_picture;
+
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [selectedRating, setSelectedRating] = useState<number>(5);
+  const [hasReviewed, setHasReviewed] = useState(false);
+
+  const rateRepairMutation = useRateRepairRequest();
+  const createReviewMutation = useCreateMechanicReview();
+
+  const handleReviewSubmit = async (rating: number, comment: string) => {
+    try {
+      if (orderId) {
+        try {
+          await rateRepairMutation.mutateAsync({
+            repairId: orderId,
+            rating,
+            comment,
+          });
+        } catch (rateErr) {
+          if (targetMechanicId) {
+            await createReviewMutation.mutateAsync({
+              mechanicId: targetMechanicId,
+              payload: {
+                data: {
+                  mechanic_id: targetMechanicId,
+                  rating,
+                  comment,
+                },
+                requestType: "inbound",
+              },
+            });
+          } else {
+            throw rateErr;
+          }
+        }
+      } else if (targetMechanicId) {
+        await createReviewMutation.mutateAsync({
+          mechanicId: targetMechanicId,
+          payload: {
+            data: {
+              mechanic_id: targetMechanicId,
+              rating,
+              comment,
+            },
+            requestType: "inbound",
+          },
+        });
+      }
+      setHasReviewed(true);
+      setShowReviewModal(false);
+      Toast.show({
+        type: "success",
+        text1: "Review Submitted ⭐",
+        text2: "Thank you for rating your specialist!",
+      });
+    } catch (err: any) {
+      Toast.show({
+        type: "error",
+        text1: "Review Failed",
+        text2: err?.message || "Could not submit review. Please try again.",
+      });
+      throw err;
+    }
+  };
 
   const handleContinue = () => {
     if (isMechanicOrder) {
       router.replace({
         pathname: routes.trackMechanicOrder,
-        params: { orderId: orderId || (params?.orderId as string) }
+        params: {
+          orderId: orderId || (params?.orderId as string),
+          openReview: isSuccess && !hasReviewed ? "true" : undefined,
+        },
       });
       return;
     }
@@ -262,21 +346,18 @@ const PaymentResult = () => {
     else router.replace(routes?.cart);
   };
 
-  const handleViewOrders = () => {
-    if (isMechanicOrder) {
-      router.replace({
-        pathname: routes.trackMechanicOrder,
-        params: { orderId: orderId || (params?.orderId as string) }
-      });
-      return;
-    }
-    router.replace({
-      pathname: routes?.orderConfirmation,
-      params: { id: orderId, totalAmount }
-    });
+  const handleCopy = async (key: string, text: string) => {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopiedKey(key);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setTimeout(() => {
+        setCopiedKey(null);
+      }, 2000);
+    } catch {}
   };
 
-  // Intercept Android hardware back press so it goes to Home or Cart instead of gateway/checkout
+  // Intercept Android hardware back press
   useEffect(() => {
     const onBackPress = () => {
       handleContinue();
@@ -286,6 +367,24 @@ const PaymentResult = () => {
     return () => sub.remove();
   }, [isSuccess]);
 
+  // Formatted date string
+  const formattedDate = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const parsedAmount = totalAmount ? parseFloat(totalAmount) : 0;
+  const formattedAmount = isNaN(parsedAmount)
+    ? totalAmount || "0.00"
+    : parsedAmount.toLocaleString("en-NG", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
   return (
     <LinearGradient
       colors={cfg.gradientColors}
@@ -294,16 +393,21 @@ const PaymentResult = () => {
       end={{ x: 0, y: 1 }}
     >
       <SafeAreaView style={styles.safe} edges={["top"]}>
-        {/* ── Header ── */}
+        {/* Top Header */}
         <View style={styles.header}>
-          <BackArrowBtn onPress={handleContinue} />
-          <Text style={styles.headerTitle}>
-            {isSuccess
-              ? "Payment Success"
-              : isFailed
-              ? "Payment Failed"
-              : "Payment Status"}
-          </Text>
+          <TouchableOpacity
+            onPress={handleContinue}
+            activeOpacity={0.7}
+            style={styles.backButton}
+          >
+            <BackArrowBtn onPress={handleContinue} />
+          </TouchableOpacity>
+
+          <View style={styles.securityBadge}>
+            <LockClosedIcon size={12} color="#059669" />
+            <Text style={styles.securityBadgeText}>256-BIT ENCRYPTED</Text>
+          </View>
+
           <View style={{ width: 40 }} />
         </View>
 
@@ -311,183 +415,327 @@ const PaymentResult = () => {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Hero Icon ── */}
+          {/* Hero Seal */}
           <Animated.View
             style={[
               styles.heroWrap,
               {
                 opacity: fadeAnim,
-                transform: [
-                  { scale: Animated.multiply(scaleAnim, pulseAnim) },
-                ],
+                transform: [{ scale: Animated.multiply(scaleAnim, pulseAnim) }],
               },
             ]}
           >
-            {/* Outer ring */}
-            <View
-              style={[
-                styles.iconRingOuter,
-                { borderColor: cfg.accentColor + "22" },
-              ]}
-            >
-              {/* Inner circle */}
-              <View
-                style={[styles.iconRingInner, { backgroundColor: cfg.iconBg }]}
-              >
-                {isVerifyingState ? (
-                  <ActivityIndicator size={36} color={cfg.accentColor} />
-                ) : isSuccess ? (
-                  <CheckCircleIcon size={52} color={cfg.accentColor} />
-                ) : isPending ? (
-                  <ClockIcon size={52} color={cfg.accentColor} />
-                ) : (
-                  <XCircleIcon size={52} color={cfg.accentColor} />
-                )}
+            {/* Ambient Aura Ring */}
+            <View style={[styles.haloRing, { backgroundColor: cfg.accentColor + "14" }]}>
+              {/* Inner Circle Glow */}
+              <View style={[styles.haloRingInner, { backgroundColor: cfg.accentColor + "22" }]}>
+                {/* Premium Seal */}
+                <LinearGradient
+                  colors={cfg.sealColors}
+                  style={styles.sealCircle}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                >
+                  {isVerifyingState ? (
+                    <ActivityIndicator size={36} color="#FFFFFF" />
+                  ) : isSuccess ? (
+                    <CheckCircleIcon size={56} color="#FFFFFF" />
+                  ) : isPending ? (
+                    <ClockIcon size={56} color="#FFFFFF" />
+                  ) : (
+                    <XCircleIcon size={56} color="#FFFFFF" />
+                  )}
+                </LinearGradient>
               </View>
             </View>
           </Animated.View>
 
-          {/* ── Title & Message ── */}
+          {/* Title & Description */}
           <Animated.View
-            style={{
-              opacity: fadeAnim,
-              transform: [{ translateY: slideAnim }],
-              alignItems: "center",
-              paddingHorizontal: 24,
-              marginBottom: 32,
-            }}
+            style={[
+              styles.textWrap,
+              {
+                opacity: fadeAnim,
+                transform: [{ translateY: slideAnim }],
+              },
+            ]}
           >
-            <Text style={[styles.heroTitle, { color: cfg.accentColor }]}>
-              {cfg.title}
-            </Text>
+            <Text style={styles.heroTitle}>{cfg.title}</Text>
             <Text style={styles.heroMessage}>
               {isVerifyingState
-                ? "Syncing with your bank — please stay on this page."
+                ? "Connecting with the payment gateway to finalize your receipt."
                 : message ||
                   (isSuccess
-                    ? "Great news! Your transaction went through smoothly."
+                    ? "Payment verified successfully. Net earnings credited to mechanic wallet. Repair order completed."
                     : isFailed
-                    ? "Something went wrong. Please try a different payment method."
-                    : "We're waiting for confirmation from your bank.")}
+                    ? "Your transaction could not be processed. Please try again."
+                    : "Your transaction is awaiting confirmation from your bank.")}
             </Text>
           </Animated.View>
 
-          {/* ── Receipt Card ── */}
+          {/* Classic Digital Receipt Card */}
           {orderId && (
             <Animated.View
               style={[
-                styles.card,
+                styles.receiptCard,
                 {
                   opacity: fadeAnim,
                   transform: [{ translateY: slideAnim }],
                 },
               ]}
             >
-              {/* Card header */}
+              {/* Brand Accent Top Stripe */}
+              <View
+                style={[
+                  styles.cardBrandAccent,
+                  { backgroundColor: isSuccess ? "#D30309" : cfg.accentColor },
+                ]}
+              />
+
+              {/* Card Top Label */}
               <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>Transaction Receipt</Text>
-                <View
-                  style={[
-                    styles.badge,
-                    { backgroundColor: cfg.pillBg },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.badgeDot,
-                      { backgroundColor: cfg.accentColor },
-                    ]}
-                  />
-                  <Text style={[styles.badgeText, { color: cfg.pillText }]}>
-                    {cfg.badgeLabel}
+                <View style={styles.cardHeaderLeft}>
+                  <ShieldCheckIcon size={18} color="#059669" />
+                  <Text style={styles.cardHeaderTitle}>TRANSACTION RECEIPT</Text>
+                </View>
+
+                <View style={[styles.badgePill, { backgroundColor: cfg.badgeBg }]}>
+                  <View style={[styles.badgeDot, { backgroundColor: cfg.accentColor }]} />
+                  <Text style={[styles.badgePillText, { color: cfg.badgeText }]}>
+                    {cfg.badgeLabel.toUpperCase()}
                   </Text>
                 </View>
               </View>
 
-              {/* Rows */}
-              <ReceiptRow label="Order ID" value={orderId} mono />
-              {paymentReference && (
-                <ReceiptRow
-                  label="Reference"
-                  value={paymentReference}
-                  mono
-                />
-              )}
-
-              {/* Dashed divider */}
-              <View style={{ marginVertical: 16 }}>
-                <DashedDivider color="#e5e7eb" />
+              {/* Amount Highlight */}
+              <View style={styles.amountContainer}>
+                <Text style={styles.amountSubtext}>AMOUNT SETTLED</Text>
+                <View style={styles.amountRow}>
+                  <Text style={styles.currencySymbol}>₦</Text>
+                  <Text style={styles.amountValue}>{formattedAmount}</Text>
+                </View>
+                <Text style={styles.amountStatusHint}>
+                  {isSuccess
+                    ? "Settled securely • Net earnings credited to specialist"
+                    : isPending
+                    ? "Awaiting final settlement confirmation"
+                    : "Transaction unsuccessful"}
+                </Text>
               </View>
 
-              {/* Amount */}
-              {totalAmount && (
-                <View style={styles.amountRow}>
-                  <Text style={styles.amountLabel}>Total Amount</Text>
-                  <NairaCurrency
-                    value={parseFloat(totalAmount)}
-                    className="text-2xl font-black text-gray-900"
-                  />
+              {/* Perforated Divider with Cutout Notches */}
+              <View style={styles.perforationWrapper}>
+                <View style={styles.notchLeft} />
+                <View style={styles.dashedLineContainer}>
+                  {Array.from({ length: 24 }).map((_, i) => (
+                    <View key={i} style={styles.dashSegment} />
+                  ))}
                 </View>
-              )}
+                <View style={styles.notchRight} />
+              </View>
 
-              {/* Ticket notch effect */}
-              <View style={styles.notchLeft} />
-              <View style={styles.notchRight} />
+              {/* Receipt Key-Value Rows */}
+              <View style={styles.detailsContainer}>
+                {/* Date Row */}
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>DATE & TIME</Text>
+                  <Text style={styles.detailValue}>{formattedDate}</Text>
+                </View>
+
+                {/* Gateway Row */}
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>PAYMENT METHOD</Text>
+                  <View style={styles.gatewayPill}>
+                    <LockClosedIcon size={11} color="#059669" />
+                    <Text style={styles.gatewayPillText}>Paystack Online</Text>
+                  </View>
+                </View>
+
+                {/* Order ID */}
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>ORDER ID</Text>
+                  <TouchableOpacity
+                    onPress={() => handleCopy("orderId", orderId)}
+                    activeOpacity={0.7}
+                    style={styles.copyableValueRow}
+                  >
+                    <Text style={styles.detailValueMono} numberOfLines={1}>
+                      {orderId.length > 20
+                        ? `${orderId.substring(0, 10)}...${orderId.substring(orderId.length - 8)}`
+                        : orderId}
+                    </Text>
+                    {copiedKey === "orderId" ? (
+                      <CheckIcon size={14} color="#059669" />
+                    ) : (
+                      <DocumentDuplicateIcon size={14} color="#94A3B8" />
+                    )}
+                  </TouchableOpacity>
+                </View>
+
+                {/* Reference */}
+                {paymentReference ? (
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>REFERENCE</Text>
+                    <TouchableOpacity
+                      onPress={() => handleCopy("reference", paymentReference)}
+                      activeOpacity={0.7}
+                      style={styles.copyableValueRow}
+                    >
+                      <Text style={styles.detailValueMono} numberOfLines={1}>
+                        {paymentReference.length > 20
+                          ? `${paymentReference.substring(0, 10)}...${paymentReference.substring(
+                              paymentReference.length - 8
+                            )}`
+                          : paymentReference}
+                      </Text>
+                      {copiedKey === "reference" ? (
+                        <CheckIcon size={14} color="#059669" />
+                      ) : (
+                        <DocumentDuplicateIcon size={14} color="#94A3B8" />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+              </View>
             </Animated.View>
           )}
 
-          {/* ── CTA Buttons ── */}
-          {!isVerifyingState && (
+          {/* Rate Specialist Section for completed mechanic repairs */}
+          {!isVerifyingState && isSuccess && isMechanicOrder && (
             <Animated.View
               style={[
-                styles.ctaWrap,
+                styles.reviewCardContainer,
                 {
                   opacity: fadeAnim,
                   transform: [{ translateY: slideAnim }],
                 },
               ]}
             >
-              {isSuccess && !isMechanicOrder && (
-                <TouchableOpacity
-                  onPress={handleViewOrders}
-                  style={styles.btnOutline}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.btnOutlineText}>View Orders</Text>
-                </TouchableOpacity>
-              )}
+              {hasReviewed ? (
+                <View className="bg-emerald-50 border border-emerald-200 rounded-3xl p-4 flex-row items-center mb-4">
+                  <View className="w-10 h-10 rounded-2xl bg-emerald-100 items-center justify-center mr-3">
+                    <CheckCircleIcon size={22} color="#059669" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-sm font-NunitoExtraBold text-emerald-900">
+                      Review Submitted!
+                    </Text>
+                    <Text className="text-xs font-NunitoMedium text-emerald-700 mt-0.5">
+                      Thank you for sharing your feedback on {targetMechanicName}.
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View className="bg-white rounded-3xl p-5 border border-amber-200 shadow-xs mb-4">
+                  <View className="flex-row items-center mb-3">
+                    <View className="w-10 h-10 rounded-2xl bg-amber-50 items-center justify-center mr-3 border border-amber-200">
+                      <SparklesIcon size={20} color="#D97706" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-sm font-NunitoExtraBold text-slate-900">
+                        Rate Your Specialist
+                      </Text>
+                      <Text className="text-xs font-NunitoMedium text-slate-500 mt-0.5">
+                        How was your experience with {targetMechanicName}?
+                      </Text>
+                    </View>
+                  </View>
 
+                  {/* 5-Star Row */}
+                  <View className="flex-row items-center justify-around py-2.5 px-2 bg-amber-50/50 rounded-2xl mb-3.5 border border-amber-100">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <TouchableOpacity
+                        key={star}
+                        onPress={() => {
+                          setSelectedRating(star);
+                          setShowReviewModal(true);
+                        }}
+                        activeOpacity={0.7}
+                        className="p-1 items-center active:scale-95"
+                      >
+                        <StarIcon size={28} color="#FBBF24" />
+                        <Text className="text-[10px] font-NunitoBold text-amber-800 mt-0.5">
+                          {star}★
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedRating(5);
+                      setShowReviewModal(true);
+                    }}
+                    activeOpacity={0.85}
+                    className="w-full py-3 bg-[#D30309] rounded-2xl items-center justify-center flex-row shadow-sm shadow-[#D30309]/30"
+                  >
+                    <StarIcon size={16} color="#FFFFFF" />
+                    <Text className="text-white font-NunitoExtraBold text-xs ml-2">
+                      Leave a Review
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </Animated.View>
+          )}
+
+          {/* Action CTAs */}
+          {!isVerifyingState && (
+            <Animated.View
+              style={[
+                styles.ctaContainer,
+                {
+                  opacity: fadeAnim,
+                  transform: [{ translateY: slideAnim }],
+                },
+              ]}
+            >
               <TouchableOpacity
                 onPress={handleContinue}
-                activeOpacity={0.8}
-                style={styles.btnPrimaryWrap}
+                activeOpacity={0.85}
+                style={[
+                  styles.btnPrimaryShadow,
+                  isSuccess && { shadowColor: "#D30309" },
+                ]}
               >
                 <LinearGradient
                   colors={cfg.ctaPrimaryBg}
                   style={styles.btnPrimary}
                   start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
+                  end={{ x: 1, y: 0 }}
                 >
                   <Text style={styles.btnPrimaryText}>
                     {isMechanicOrder
-                      ? (isSuccess ? "Return to Order & Review" : "Back to Repair Order")
-                      : cfg.ctaPrimary}
+                      ? isSuccess
+                        ? "Return to Order & Review"
+                        : "Back to Repair Order"
+                      : cfg.ctaText}
                   </Text>
+                  <ArrowRightIcon size={18} color="#FFFFFF" />
                 </LinearGradient>
               </TouchableOpacity>
 
-              {/* Footer hint */}
-              <View style={styles.footer}>
-                {cfg.footerIcon === "envelope" ? (
-                  <EnvelopeIcon size={14} color="#9ca3af" />
-                ) : (
-                  <InformationCircleIcon size={14} color="#9ca3af" />
-                )}
-                <Text style={styles.footerText}>{cfg.footerText}</Text>
+              {/* Reassurance Footer */}
+              <View style={styles.footerNote}>
+                <EnvelopeIcon size={14} color="#94A3B8" />
+                <Text style={styles.footerNoteText}>{cfg.footerText}</Text>
               </View>
             </Animated.View>
           )}
         </ScrollView>
+
+        {/* Mechanic Review Modal */}
+        <MechanicReviewModal
+          visible={showReviewModal}
+          onClose={() => setShowReviewModal(false)}
+          mechanicId={targetMechanicId}
+          mechanicName={targetMechanicName}
+          mechanicImage={targetMechanicImage}
+          onSubmit={handleReviewSubmit}
+          isLoading={rateRepairMutation.isPending || createReviewMutation.isPending}
+          initialRating={selectedRating}
+          initialComment=""
+        />
       </SafeAreaView>
     </LinearGradient>
   );
@@ -495,106 +743,160 @@ const PaymentResult = () => {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const CARD_RADIUS = 28;
-
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  safe: { flex: 1 },
+  reviewCardContainer: {
+    width: width - 36,
+  },
+  root: {
+    flex: 1,
+  },
+  safe: {
+    flex: 1,
+  },
 
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontFamily: "Nunito-ExtraBold",
-    color: "#111827",
-    letterSpacing: -0.3,
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  securityBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: "rgba(5, 150, 105, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(5, 150, 105, 0.18)",
+    gap: 5,
+  },
+  securityBadgeText: {
+    fontSize: 10,
+    fontFamily: "Nunito-Bold",
+    color: "#059669",
+    letterSpacing: 0.8,
   },
 
   scroll: {
-    paddingBottom: 40,
+    paddingBottom: 48,
     alignItems: "center",
   },
 
-  // Hero
+  // Hero Seal
   heroWrap: {
-    marginTop: 24,
-    marginBottom: 28,
-    alignItems: "center",
-  },
-  iconRingOuter: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
-    borderWidth: 2,
+    marginTop: 14,
+    marginBottom: 20,
     alignItems: "center",
     justifyContent: "center",
   },
-  iconRingInner: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
+  haloRing: {
+    width: 132,
+    height: 132,
+    borderRadius: 66,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 2,
+  },
+  haloRingInner: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sealCircle: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#059669",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 8,
   },
 
+  textWrap: {
+    alignItems: "center",
+    paddingHorizontal: 28,
+    marginBottom: 24,
+  },
   heroTitle: {
-    fontSize: 26,
+    fontSize: 25,
     fontFamily: "Nunito-ExtraBold",
-    letterSpacing: -0.5,
-    marginBottom: 10,
+    color: "#0F172A",
+    letterSpacing: -0.4,
+    marginBottom: 8,
     textAlign: "center",
   },
   heroMessage: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontFamily: "Nunito-Medium",
-    color: "#6b7280",
+    color: "#64748B",
     textAlign: "center",
-    lineHeight: 22,
+    lineHeight: 20,
+    maxWidth: "92%",
   },
 
-  // Card
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: CARD_RADIUS,
-    marginHorizontal: 20,
-    padding: 24,
-    width: width - 40,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.07,
+  // Digital Receipt Card
+  receiptCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    width: width - 36,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.06,
     shadowRadius: 20,
     elevation: 5,
-    marginBottom: 28,
+    marginBottom: 24,
     overflow: "hidden",
+  },
+  cardBrandAccent: {
+    height: 4,
+    width: "100%",
   },
   cardHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 20,
+    paddingHorizontal: 22,
+    paddingTop: 18,
+    paddingBottom: 14,
   },
-  cardTitle: {
-    fontSize: 16,
+  cardHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  cardHeaderTitle: {
+    fontSize: 11.5,
     fontFamily: "Nunito-ExtraBold",
-    color: "#111827",
-    letterSpacing: -0.2,
+    color: "#475569",
+    letterSpacing: 0.8,
   },
-  badge: {
+  badgePill: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 20,
+    borderRadius: 14,
     gap: 5,
   },
   badgeDot: {
@@ -602,132 +904,175 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
-  badgeText: {
-    fontSize: 12,
+  badgePillText: {
+    fontSize: 11,
     fontFamily: "Nunito-Bold",
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
   },
 
-  receiptRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+  amountContainer: {
+    paddingHorizontal: 22,
+    paddingBottom: 18,
+    alignItems: "flex-start",
   },
-  receiptLabel: {
+  amountSubtext: {
+    fontSize: 11,
+    fontFamily: "Nunito-Bold",
+    color: "#94A3B8",
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  amountRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 4,
+  },
+  currencySymbol: {
+    fontSize: 22,
+    fontFamily: "Nunito-ExtraBold",
+    color: "#0F172A",
+  },
+  amountValue: {
+    fontSize: 32,
+    fontFamily: "Nunito-ExtraBold",
+    color: "#0F172A",
+    letterSpacing: -0.8,
+  },
+  amountStatusHint: {
     fontSize: 12,
     fontFamily: "Nunito-Medium",
-    color: "#9ca3af",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
+    color: "#64748B",
+    marginTop: 4,
   },
-  receiptValue: {
+
+  // Perforation
+  perforationWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    position: "relative",
+    height: 24,
+    overflow: "visible",
+  },
+  notchLeft: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#F4FBF7",
+    marginLeft: -10,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  dashedLineContainer: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 8,
+  },
+  dashSegment: {
+    width: 5,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: "#CBD5E1",
+  },
+  notchRight: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#F4FBF7",
+    marginRight: -10,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+
+  detailsContainer: {
+    paddingHorizontal: 22,
+    paddingTop: 16,
+    paddingBottom: 20,
+    gap: 13,
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  detailLabel: {
+    fontSize: 11.5,
+    fontFamily: "Nunito-Bold",
+    color: "#94A3B8",
+    letterSpacing: 0.4,
+  },
+  detailValue: {
     fontSize: 13,
     fontFamily: "Nunito-Bold",
-    color: "#374151",
-    maxWidth: "55%",
-    textAlign: "right",
+    color: "#1E293B",
   },
-  receiptMono: {
+  gatewayPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(5, 150, 105, 0.08)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    gap: 4,
+  },
+  gatewayPillText: {
+    fontSize: 11.5,
     fontFamily: "Nunito-Bold",
+    color: "#059669",
+  },
+  copyableValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    maxWidth: "60%",
+  },
+  detailValueMono: {
+    fontSize: 12.5,
+    fontFamily: "Nunito-Bold",
+    color: "#334155",
     letterSpacing: -0.2,
   },
 
-  amountRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+  // CTA Section
+  ctaContainer: {
+    width: width - 36,
+    gap: 14,
   },
-  amountLabel: {
-    fontSize: 15,
-    fontFamily: "Nunito-ExtraBold",
-    color: "#111827",
-  },
-
-  dashedRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  dot: {
-    width: 4,
-    height: 2,
-    borderRadius: 1,
-    opacity: 0.5,
-  },
-
-  // Ticket notches
-  notchLeft: {
-    position: "absolute",
-    left: -14,
-    bottom: 82,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#f0fdf4", // matches gradient — overridden per instance
-  },
-  notchRight: {
-    position: "absolute",
-    right: -14,
-    bottom: 82,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#f0fdf4",
-  },
-
-  // CTAs
-  ctaWrap: {
-    width: width - 40,
-    gap: 12,
-  },
-  btnOutline: {
-    height: 56,
+  btnPrimaryShadow: {
     borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: "#e5e7eb",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#ffffff",
-  },
-  btnOutlineText: {
-    fontSize: 16,
-    fontFamily: "Nunito-Bold",
-    color: "#374151",
-  },
-  btnPrimaryWrap: {
-    borderRadius: 18,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    elevation: 5,
+    shadowColor: "#059669",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    elevation: 6,
   },
   btnPrimary: {
-    height: 58,
+    height: 56,
+    borderRadius: 18,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 18,
+    gap: 8,
+    paddingHorizontal: 20,
   },
   btnPrimaryText: {
-    fontSize: 17,
+    fontSize: 16,
     fontFamily: "Nunito-ExtraBold",
-    color: "#ffffff",
+    color: "#FFFFFF",
     letterSpacing: 0.2,
   },
 
-  footer: {
+  footerNote: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     marginTop: 4,
   },
-  footerText: {
-    fontSize: 12,
+  footerNoteText: {
+    fontSize: 11.5,
     fontFamily: "Nunito-Medium",
-    color: "#9ca3af",
+    color: "#94A3B8",
   },
 });
 

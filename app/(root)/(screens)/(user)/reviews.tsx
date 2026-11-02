@@ -317,7 +317,7 @@ const UserReviews = () => {
                                   isEdit: true,
                                 })
                               }
-                              className="p-1.5 bg-blue-50 rounded-lg"
+                              className="p-1 bg-blue-50 rounded-lg"
                             >
                               <PencilSquareIcon size={16} color="#2563EB" />
                             </TouchableOpacity>
@@ -348,7 +348,7 @@ const UserReviews = () => {
                                   ]
                                 );
                               }}
-                              className="p-1.5 bg-red-50 rounded-lg ml-1"
+                              className="p-1 bg-red-50 rounded-lg ml-1"
                             >
                               <TrashIcon size={16} color="#DC2626" />
                             </TouchableOpacity>

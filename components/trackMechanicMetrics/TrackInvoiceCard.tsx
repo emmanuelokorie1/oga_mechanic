@@ -39,7 +39,7 @@ export const TrackInvoiceCard: React.FC<TrackInvoiceCardProps> = ({
 
       {/* Mechanic Resolutions */}
       {Array.isArray(order.problem_resolutions) && order.problem_resolutions.length > 0 && (
-        <View className="mb-4 bg-gray-50/90 rounded-2xl p-3.5 border border-gray-100">
+        <View className="mb-4 bg-gray-50/90 rounded-2xl p-3 border border-gray-100">
           <Text className="text-xs font-NunitoBold text-gray-500 uppercase tracking-wider mb-2.5">
             Work Done Summary
           </Text>

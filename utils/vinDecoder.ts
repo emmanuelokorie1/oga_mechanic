@@ -49,7 +49,7 @@ export const decodeVIN = async (vin: string): Promise<VehicleInfo | null> => {
     }
 
     // NHTSA VIN Decoder API endpoint
-    const url = `https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${cleanVIN}?format=json`;
+    const url = `https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${encodeURIComponent(cleanVIN)}?format=json`;
     
     const response = await fetch(url);
     
@@ -136,14 +136,18 @@ export const decodeVIN = async (vin: string): Promise<VehicleInfo | null> => {
 // Fetch vehicle image using CarQuery API
 export const fetchVehicleImage = async (make: string, model: string, year: string): Promise<string | null> => {
   try {
+    const safeMake = encodeURIComponent((make || '').toLowerCase().trim());
+    const safeModel = encodeURIComponent((model || '').toLowerCase().trim());
+    const safeYear = encodeURIComponent((year || '').trim());
+
     // Try multiple image sources
     const imageSources = [
       // CarQuery API
-      `https://www.carqueryapi.com/images/${make.toLowerCase()}/${model.toLowerCase()}/${year}.jpg`,
+      `https://www.carqueryapi.com/images/${safeMake}/${safeModel}/${safeYear}.jpg`,
       // Alternative format
-      `https://www.carqueryapi.com/images/${make.toLowerCase()}_${model.toLowerCase()}_${year}.jpg`,
+      `https://www.carqueryapi.com/images/${safeMake}_${safeModel}_${safeYear}.jpg`,
       // Edmunds API (requires API key in production)
-      // `https://api.edmunds.com/api/vehicle/v2/${make}/${model}/${year}/photos?fmt=json&api_key=YOUR_API_KEY`,
+      // `https://api.edmunds.com/api/vehicle/v2/${safeMake}/${safeModel}/${safeYear}/photos?fmt=json&api_key=YOUR_API_KEY`,
     ];
 
     for (const imageUrl of imageSources) {

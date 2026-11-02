@@ -683,7 +683,7 @@ const ProductDetail = () => {
               </View>
               <View className="space-y-2.5">
                 {(product as any).vehicle_compatibility.map((compat: any, index: number) => (
-                  <View key={index} className="bg-gray-50 rounded-2xl p-3.5 border border-gray-100">
+                  <View key={index} className="bg-gray-50 rounded-2xl p-3 border border-gray-100">
                     <Text className="text-xs font-NunitoBold text-primary-600 mb-1.5 uppercase tracking-wider">
                       Vehicle {index + 1}: {getMakeName(compat.make)}
                     </Text>

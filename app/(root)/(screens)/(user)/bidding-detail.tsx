@@ -541,7 +541,7 @@ const BiddingDetail = () => {
                   {bidsList.map((bid: any, index: number) => (
                     <View
                       key={bid.id || index}
-                      className="flex-row items-center justify-between p-3.5 bg-gray-50 rounded-2xl border border-gray-100"
+                      className="flex-row items-center justify-between p-3 bg-gray-50 rounded-2xl border border-gray-100"
                     >
                       <View className="flex-row items-center flex-1 mr-2">
                         <View className="w-10 h-10 rounded-full bg-primary-100 items-center justify-center mr-3 border border-primary-200">

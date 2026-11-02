@@ -21,10 +21,11 @@ interface ArrivalCodeStoreState {
   vehicleSummary: string | null;
   serviceAddress: string | null;
   dismissedOrderIds: string[];
+  verifiedOrderIds: string[];
 
   showArrivalModal: (data: ArrivalCodeModalData) => void;
   hideArrivalModal: () => void;
-  markVerified: () => void;
+  markVerified: (orderId?: string) => void;
   dismissOrder: (orderId: string) => void;
   reset: () => void;
 }
@@ -40,17 +41,22 @@ export const useArrivalCodeStore = create<ArrivalCodeStoreState>((set) => ({
   vehicleSummary: null,
   serviceAddress: null,
   dismissedOrderIds: [],
+  verifiedOrderIds: [],
 
   showArrivalModal: (data) => {
     set((state) => {
-      // Don't pop up again if the user explicitly dismissed this order in this session
-      if (state.dismissedOrderIds.includes(data.orderId)) {
+      const orderIdStr = String(data.orderId);
+      // Don't pop up again if the user dismissed this order or it is already verified
+      if (
+        state.dismissedOrderIds.includes(orderIdStr) ||
+        state.verifiedOrderIds.includes(orderIdStr)
+      ) {
         return state;
       }
       return {
         isVisible: true,
         isVerified: false,
-        orderId: data.orderId,
+        orderId: orderIdStr,
         otpCode: data.otpCode,
         mechanicName: data.mechanicName || 'Specialist Mechanic',
         mechanicPhone: data.mechanicPhone || null,
@@ -65,16 +71,41 @@ export const useArrivalCodeStore = create<ArrivalCodeStoreState>((set) => ({
     set({ isVisible: false, isVerified: false });
   },
 
-  markVerified: () => {
-    set({ isVerified: true });
+  markVerified: (orderId?: string) => {
+    set((state) => {
+      const idsToAdd: string[] = [];
+      if (orderId) idsToAdd.push(String(orderId));
+      if (state.orderId) idsToAdd.push(String(state.orderId));
+
+      const nextDismissed = [...state.dismissedOrderIds];
+      const nextVerified = [...state.verifiedOrderIds];
+
+      idsToAdd.forEach((id) => {
+        if (!nextDismissed.includes(id)) nextDismissed.push(id);
+        if (!nextVerified.includes(id)) nextVerified.push(id);
+      });
+
+      return {
+        isVerified: true,
+        dismissedOrderIds: nextDismissed,
+        verifiedOrderIds: nextVerified,
+      };
+    });
   },
 
-  dismissOrder: (orderId) => {
-    set((state) => ({
-      isVisible: false,
-      isVerified: false,
-      dismissedOrderIds: [...state.dismissedOrderIds, orderId],
-    }));
+  dismissOrder: (orderId: string) => {
+    set((state) => {
+      const idStr = String(orderId);
+      return {
+        isVisible: false,
+        isVerified: false,
+        orderId: null,
+        otpCode: null,
+        dismissedOrderIds: state.dismissedOrderIds.includes(idStr)
+          ? state.dismissedOrderIds
+          : [...state.dismissedOrderIds, idStr],
+      };
+    });
   },
 
   reset: () => {
@@ -89,6 +120,7 @@ export const useArrivalCodeStore = create<ArrivalCodeStoreState>((set) => ({
       vehicleSummary: null,
       serviceAddress: null,
       dismissedOrderIds: [],
+      verifiedOrderIds: [],
     });
   },
 }));

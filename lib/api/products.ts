@@ -446,6 +446,21 @@ export interface MerchantAnalyticsResponse {
   status: boolean;
 }
 
+// In-flight GET promise cache to deduplicate simultaneous requests
+const inFlightProductsPromises = new Map<string, Promise<any>>();
+
+const dedupeInFlight = <T>(key: string, fetcher: () => Promise<T>): Promise<T> => {
+  const existing = inFlightProductsPromises.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = fetcher().finally(() => {
+    inFlightProductsPromises.delete(key);
+  });
+  inFlightProductsPromises.set(key, promise);
+  return promise;
+};
+
 // API Functions
 export const productsAPI = {
   // Get home products (cars and spare parts)
@@ -616,8 +631,10 @@ export const productsAPI = {
 
   // Get all categories
   getCategories: async (): Promise<CategoryResponse[]> => {
-    const response = await api.get<CategoriesAPIResponse>(SERVICE_ENDPOINTS.PRODUCTS_CATEGORIES);
-    return response.data.data;
+    return dedupeInFlight('categories', async () => {
+      const response = await api.get<CategoriesAPIResponse>(SERVICE_ENDPOINTS.PRODUCTS_CATEGORIES);
+      return response.data.data;
+    });
   },
 
   // Cart API functions
@@ -734,9 +751,10 @@ export const productsAPI = {
 
   // Get vehicle makes
   getVehicleMakes: async (): Promise<VehicleMake[]> => {
-    const response = await api.get<VehicleMakesAPIResponse>(MECHANIC_ENDPOINTS.VEHICLE_MAKES);
-    
-    return response.data.data;
+    return dedupeInFlight('vehicle-makes', async () => {
+      const response = await api.get<VehicleMakesAPIResponse>(MECHANIC_ENDPOINTS.VEHICLE_MAKES);
+      return response.data.data;
+    });
   },
 
   // Get product by ID (for seller product details)
@@ -826,8 +844,10 @@ export const productsAPI = {
 
   // Get active bidding products
   getActiveBiddingProducts: async (): Promise<ProductListAPIResponse> => {
-    const response = await api.get<ProductListAPIResponse>(SERVICE_ENDPOINTS.ACTIVE_BIDDING_PRODUCTS);
-    return response.data;
+    return dedupeInFlight('active-bidding-products', async () => {
+      const response = await api.get<ProductListAPIResponse>(SERVICE_ENDPOINTS.ACTIVE_BIDDING_PRODUCTS);
+      return response.data;
+    });
   },
 
   // Get product bids by bidding window ID

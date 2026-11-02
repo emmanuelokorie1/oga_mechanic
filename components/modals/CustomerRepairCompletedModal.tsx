@@ -18,12 +18,15 @@ import { useRepairCompletionStore } from '@/stores/repairCompletionStore';
 import { useRepairRequestDetail } from '@/hooks/useRepairRequests';
 import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { playGeneralNotificationSound } from '@/utils/sound';
+import { useActiveRoleProfile } from '@/hooks/useUserProfile';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const CustomerRepairCompletedModal: React.FC = () => {
   const pathname = usePathname();
   const params = useLocalSearchParams();
+  const { isMechanic, isMerchant, isVehicleRental } = useActiveRoleProfile();
+  const isCustomer = !isMechanic && !isMerchant && !isVehicleRental;
   const {
     isVisible,
     orderId,
@@ -69,13 +72,17 @@ export const CustomerRepairCompletedModal: React.FC = () => {
 
   // Entrance animation & Sound effect
   useEffect(() => {
+    const isPaymentScreen =
+      pathname?.toLowerCase().includes('payment') ||
+      pathname?.toLowerCase().includes('/pay');
+
     if (isVisible) {
-      // Don't display if user is already on the tracking screen for this exact order
+      // Don't display if user is already on the tracking screen for this exact order or on payment screens
       const isAlreadyOnTracking =
         pathname?.includes('track-mechanic-order') &&
         (params?.orderId === orderId || params?.id === orderId);
 
-      if (isAlreadyOnTracking) {
+      if (isAlreadyOnTracking || isPaymentScreen) {
         hideCompletionModal();
         return;
       }
@@ -129,10 +136,10 @@ export const CustomerRepairCompletedModal: React.FC = () => {
   // Resolve amount (fallback from store to live detail)
   const rawAmount =
     totalAmount ??
+    detail?.actual_cost ??
+    detail?.final_cost ??
     detail?.total_amount ??
     detail?.estimated_cost ??
-    detail?.final_cost ??
-    detail?.actual_cost ??
     detail?.cost ??
     detail?.amount;
 
@@ -182,13 +189,17 @@ export const CustomerRepairCompletedModal: React.FC = () => {
     .map((r: any) => (typeof r === 'string' ? r : r?.description || ''))
     .filter(Boolean);
 
-  if (!isVisible || !orderId) return null;
+  const isPaymentScreen =
+    pathname?.toLowerCase().includes('payment') ||
+    pathname?.toLowerCase().includes('/pay');
+
+  if (!isVisible || !orderId || isPaymentScreen || isMechanic || !isCustomer || pathname?.includes('(mechanic)')) return null;
 
   return (
     <Modal
       transparent
       visible={isVisible}
-      animationType="none"
+      animationType="fade"
       onRequestClose={handleDismiss}
       statusBarTranslucent
     >
@@ -265,7 +276,7 @@ export const CustomerRepairCompletedModal: React.FC = () => {
           {/* ── Body ────────────────────────────────────────────────────── */}
           <View className="p-6">
             {/* Vehicle & Order pill */}
-            <View className="bg-slate-50 rounded-2xl p-3.5 mb-4 border border-slate-100 flex-row items-center justify-between">
+            <View className="bg-slate-50 rounded-2xl p-3 mb-4 border border-slate-100 flex-row items-center justify-between">
               <View className="flex-row items-center flex-1 mr-3">
                 <View className="w-9 h-9 rounded-xl bg-slate-200/70 items-center justify-center mr-2.5">
                   <MaterialCommunityIcons name="car-wrench" size={20} color="#0F172A" />

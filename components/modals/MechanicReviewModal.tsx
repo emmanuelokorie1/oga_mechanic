@@ -224,7 +224,7 @@ const MechanicReviewModal: React.FC<MechanicReviewModalProps> = ({
           >
             {/* Specialist Profile Card */}
             {mechanicName && (
-              <View className="flex-row items-center bg-gray-50/80 p-3.5 rounded-2xl border border-gray-100 mb-5">
+              <View className="flex-row items-center bg-gray-50/80 p-3 rounded-2xl border border-gray-100 mb-5">
                 <View className="w-12 h-12 rounded-xl bg-gray-200 items-center justify-center overflow-hidden mr-3.5 border border-gray-200">
                   {mechanicImage ? (
                     <Image
@@ -264,7 +264,7 @@ const MechanicReviewModal: React.FC<MechanicReviewModalProps> = ({
                     key={star}
                     onPress={() => handleRatingSelect(star)}
                     activeOpacity={0.7}
-                    className="p-1.5 active:scale-90"
+                    className="p-1 active:scale-90"
                     hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                   >
                     {star <= rating ? (
@@ -341,7 +341,7 @@ const MechanicReviewModal: React.FC<MechanicReviewModalProps> = ({
               </View>
 
               <View
-                className={`bg-gray-50/90 rounded-2xl border p-3.5 min-h-[120px] ${
+                className={`bg-gray-50/90 rounded-2xl border p-3 min-h-[120px] ${
                   isFocused ? 'border-red-500 bg-white ring-1 ring-red-100' : 'border-gray-200'
                 }`}
               >

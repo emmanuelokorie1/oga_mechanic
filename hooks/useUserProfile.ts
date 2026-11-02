@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePathname } from 'expo-router';
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { userAPI, PrimaryUserProfileResponse, UserRolesResponse, UserProfile, MerchantProfileResponse, BanksResponse, BankEnquiryRequest, BankEnquiryResponse, AddBankAccountRequest, UserBankAccountResponse, MechanicProfileResponse, WalletResponse, UserEarningsResponse, WithdrawalResponse, WithdrawalFilters, WithdrawalRequestData, UserBankAccountsResponse, VehicleRentalProfileResponse } from '@/lib/api/user';
 import { mechanicAPI } from '@/lib/api/mechanic';
@@ -31,12 +32,12 @@ export const usePrimaryUserProfile = (enabled: boolean = true) => {
   return useQuery<PrimaryUserProfileResponse>({
     queryKey: userProfileKeys.primary(),
     queryFn: userAPI.getPrimaryProfile,
-    staleTime: 30 * 1000, // 30 seconds
+    staleTime: 60 * 1000, // 60 seconds freshness prevents duplicate calls
     gcTime: 10 * 60 * 1000, // 10 minutes
     retry: 1, // Reduce retries
     enabled: enabled && !!token, // Only fetch when enabled and authenticated
-    refetchOnMount: "always", // Force refetch on mount to override global defaults
-    refetchOnWindowFocus: true, // Refetch on focus for critical profile data
+    refetchOnMount: false, // Use cached profile if fresh
+    refetchOnWindowFocus: false, // Prevent focus storm
   });
 };
 
@@ -45,11 +46,11 @@ export const useMerchantProfile = (enabled: boolean = true) => {
   return useQuery<MerchantProfileResponse>({
     queryKey: userProfileKeys.merchant(),
     queryFn: userAPI.getMerchantProfile,
-    staleTime: 30 * 1000, // 30 seconds
+    staleTime: 60 * 1000, // 60 seconds
     retry: 1,
     enabled: enabled,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -58,11 +59,11 @@ export const useVehicleRentalProfile = (enabled: boolean = true) => {
   return useQuery<VehicleRentalProfileResponse>({
     queryKey: userProfileKeys.vehicleRental(),
     queryFn: userAPI.getVehicleRentalProfile,
-    staleTime: 30 * 1000, // 30 seconds
+    staleTime: 60 * 1000, // 60 seconds
     retry: 1,
     enabled: enabled,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -71,12 +72,12 @@ export const useMechanicProfile = (enabled: boolean = true) => {
   return useQuery<MechanicProfileResponse>({
     queryKey: userProfileKeys.mechanic(),
     queryFn: () => userAPI.getMechanicProfile(),
-    staleTime: 30 * 1000, // 30 seconds
+    staleTime: 60 * 1000, // 60 seconds
     gcTime: 10 * 60 * 1000, // 10 minutes
     enabled: enabled, // Only fetch when enabled
     retry: 1, // Reduce retries
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -125,10 +126,15 @@ export const useActiveRoleProfile = () => {
   // Use API role when available; fall back to AsyncStorage seed or userStore during the loading window
   const activeRole = apiRole || storedRole || storeRole || undefined;
 
+  let pathname = '';
+  try {
+    pathname = usePathname();
+  } catch {}
+
   // Role-specific profile flags
-  const isVehicleRental = activeRole === 'vehicle_rental';
-  const isMerchant = activeRole === 'merchant' || activeRole === 'seller';
-  const isMechanic = activeRole === 'mechanic' || activeRole === 'Mechanic';
+  const isVehicleRental = activeRole === 'vehicle_rental' || (typeof pathname === 'string' && pathname.includes('(rental)'));
+  const isMerchant = activeRole === 'merchant' || activeRole === 'seller' || (typeof pathname === 'string' && pathname.includes('(sellers)'));
+  const isMechanic = activeRole === 'mechanic' || activeRole === 'Mechanic' || (typeof pathname === 'string' && pathname.includes('(mechanic)'));
 
   // Fetch role-specific profiles conditionally
   const vehicleRentalProfile = useVehicleRentalProfile(isVehicleRental);
@@ -324,6 +330,8 @@ export const useUnreadNotificationCount = (options?: { enabled?: boolean }) => {
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000,
     enabled: (options?.enabled ?? true) && !!token,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
     select: (data) => data?.data?.count ?? data?.count ?? 0,
   });
 };
@@ -334,10 +342,11 @@ export const useUnreadChatCount = (options?: { enabled?: boolean }) => {
   return useQuery({
     queryKey: ['chatRooms'],
     queryFn: () => communicationsAPI.getChatRooms(),
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
     enabled: (options?.enabled ?? true) && !!token,
-    refetchOnMount: true,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
     select: (data) => {
       const rooms = extractChatRooms(data);
       return rooms.reduce((acc: number, room: any) => acc + (Number(room.unread_count) || 0), 0);

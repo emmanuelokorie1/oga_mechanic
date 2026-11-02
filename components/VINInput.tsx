@@ -4,6 +4,7 @@ import { useFormikContext } from 'formik'
 import CustomAlert from './CustomAlert'
 import { useCustomAlert } from '@/hooks/useCustomAlert'
 import { IdentificationIcon, CheckCircleIcon, InformationCircleIcon } from 'react-native-heroicons/outline'
+import * as Haptics from 'expo-haptics'
 
 interface VINInputProps {
   name?: string
@@ -40,6 +41,9 @@ const VINInputBase: React.FC<VINInputBaseProps> = ({
   const setFieldTouched = formikContext?.setFieldTouched;
 
   const hasUserTyped = React.useRef(false);
+  const lastCheckedVinRef = React.useRef<string | null>(null);
+  const isLookingUpRef = React.useRef(false);
+
   const [localValue, setLocalValue] = useState(
     controlledValue !== undefined 
       ? controlledValue 
@@ -50,6 +54,19 @@ const VINInputBase: React.FC<VINInputBaseProps> = ({
   const [isSuccess, setIsSuccess] = useState(false)
   const [showQuickTip, setShowQuickTip] = useState(false)
   const { visible, alertConfig, hideAlert, showSuccess, showError } = useCustomAlert()
+
+  // Strict VIN validation according to ISO 3779 standard
+  const isValidVIN = (vin: string): boolean => {
+    if (!vin || vin.length !== 17) return false;
+    
+    // Check against ISO 3779: alphanumeric only, excluding I, O, Q
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return false;
+    
+    // Check for all same characters (likely invalid test data e.g. 17 zeroes or 17 'A's)
+    if (/^(.)\1{16}$/.test(vin)) return false;
+    
+    return true;
+  };
 
   // Sync with controlled value
   useEffect(() => {
@@ -65,51 +82,85 @@ const VINInputBase: React.FC<VINInputBaseProps> = ({
     }
   }, [name, values]);
 
+  const handleAutoVINLookup = async (vinCandidate?: string) => {
+    const rawVin = vinCandidate ?? localValue ?? '';
+    const cleanVin = rawVin.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+
+    if (!cleanVin || !isValidVIN(cleanVin)) return;
+    if (!onVINLookup) return;
+    if (isLookingUpRef.current) return;
+    if (lastCheckedVinRef.current === cleanVin && isSuccess) return;
+
+    isLookingUpRef.current = true;
+    lastCheckedVinRef.current = cleanVin;
+    setIsLoading(true);
+    setHasLookedUp(true);
+    setIsSuccess(false);
+
+    try {
+      await onVINLookup(cleanVin, setFieldValue || ((field: string, val: any) => {
+        if (name && field === name && onValueChange) {
+          onValueChange(val);
+        }
+      }));
+      setIsSuccess(true);
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {}
+    } catch (error) {
+      console.error('VIN lookup error:', error);
+      setIsSuccess(false);
+    } finally {
+      setIsLoading(false);
+      isLookingUpRef.current = false;
+    }
+  };
+
   const handleChange = (text: string) => {
-    hasUserTyped.current = true
-    setLocalValue(text)
+    hasUserTyped.current = true;
+    // Strip all non-alphanumeric characters and uppercase
+    const cleanText = text.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    setLocalValue(cleanText);
     
     if (name && setFieldValue) {
-      setFieldValue(name, text)
+      setFieldValue(name, cleanText);
     }
 
     if (onValueChange) {
-      onValueChange(text)
+      onValueChange(cleanText);
     }
-    
-    // Reset lookup flags if VIN is modified
-    setHasLookedUp(false)
-    setIsSuccess(false)
     
     // Call the parent onChangeText if provided
     if (onChangeText) {
-      onChangeText(text)
+      onChangeText(cleanText);
     }
-  }
 
-  // Auto-trigger VIN lookup when it reaches 17 characters from user input
+    // Reset lookup flags if user modified the VIN away from previously verified VIN
+    if (cleanText !== lastCheckedVinRef.current) {
+      setHasLookedUp(false);
+      setIsSuccess(false);
+    }
+
+    // IMMEDIATELY when 17 valid characters are reached, execute the check ASAP!
+    if (cleanText.length === 17 && onVINLookup && isValidVIN(cleanText)) {
+      if (lastCheckedVinRef.current !== cleanText && !isLookingUpRef.current) {
+        try {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        } catch {}
+        handleAutoVINLookup(cleanText);
+      }
+    }
+  };
+
+  // Auto-trigger VIN lookup immediately when 17 valid characters are loaded/pasted/filled
   useEffect(() => {
-    if (hasUserTyped.current && localValue.length === 17 && onVINLookup && !hasLookedUp && isValidVIN(localValue)) {
-      const timeoutId = setTimeout(() => {
-        handleAutoVINLookup()
-      }, 1000)
-      return () => clearTimeout(timeoutId)
+    const clean = (localValue || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    if (clean.length === 17 && onVINLookup && isValidVIN(clean)) {
+      if (lastCheckedVinRef.current !== clean && !isLookingUpRef.current && !hasLookedUp) {
+        handleAutoVINLookup(clean);
+      }
     }
-  }, [localValue, hasLookedUp, onVINLookup])
-
-  // Basic VIN validation
-  const isValidVIN = (vin: string): boolean => {
-    if (vin.length !== 17) return false
-    
-    // Check for invalid characters (I, O, Q are not allowed in VINs)
-    const invalidChars = /[IOQ]/i
-    if (invalidChars.test(vin)) return false
-    
-    // Check for all same characters (likely invalid)
-    if (/^(.)\1{16}$/.test(vin)) return false
-    
-    return true
-  }
+  }, [localValue, hasLookedUp, onVINLookup]);
 
   const animatedValue = React.useRef(new Animated.Value(0)).current;
   const [isFocused, setIsFocused] = useState(false);
@@ -146,38 +197,15 @@ const VINInputBase: React.FC<VINInputBaseProps> = ({
       }).start();
     }
     if (name && setFieldTouched) {
-      setFieldTouched(name, true)
+      setFieldTouched(name, true);
     }
-  }
+  };
 
   const borderColor = animatedValue.interpolate({
     inputRange: [0, 1],
     outputRange: [isSuccess ? borderColors.success : borderColors.default, isSuccess ? borderColors.success : borderColors.focused],
     extrapolate: "clamp",
   });
-
-  const handleAutoVINLookup = async () => {
-    if (!localValue || localValue.length !== 17) return
-    if (!onVINLookup) return
-    if (isLoading || hasLookedUp) return
-
-    setIsLoading(true)
-    setHasLookedUp(true)
-    setIsSuccess(false)
-    try {
-      await onVINLookup(localValue, setFieldValue || ((field: string, val: any) => {
-        if (name && field === name && onValueChange) {
-          onValueChange(val);
-        }
-      }))
-      setIsSuccess(true)
-    } catch (error) {
-      console.error('VIN lookup error:', error)
-      setIsSuccess(false)
-    } finally {
-      setIsLoading(false)
-    }
-  }
 
   return (
     <View>

@@ -24,8 +24,8 @@ import { ChevronRightIcon, ArrowRightOnRectangleIcon } from "react-native-heroic
 import SwitchUserModal from "@/components/modals/SwitchUserModal";
 import LogoutModal from "@/components/modals/LogoutModal";
 import { useCentralizedLogout } from "@/hooks/useCentralizedLogout";
-import { usePrimaryUserProfile, useMechanicProfile } from "@/hooks/useUserProfile";
-import { useRepairRequests } from "@/hooks/useRepairRequests";
+import { usePrimaryUserProfile, useMechanicProfile, useWallet, useEarnings } from "@/hooks/useUserProfile";
+import { useRepairRequests, useMechanicAnalytics } from "@/hooks/useRepairRequests";
 import { PrimaryUserProfileResponse } from "@/lib/api/user";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { LinearGradient } from 'expo-linear-gradient';
@@ -48,7 +48,7 @@ const MechanicProfile = () => {
   const [showSwitchUserModal, setShowSwitchUserModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // New query for vehicle expertise
+  // Query for vehicle expertise with caching
   const {
     data: expertiseData,
     isLoading: isExpertiseLoading,
@@ -56,6 +56,10 @@ const MechanicProfile = () => {
     queryKey: ["vehicleExpertise"],
     queryFn: () => mechanicAPI.getVehicleExpertise(),
     enabled: true,
+    staleTime: 10 * 60 * 1000, // 10 minutes cache
+    gcTime: 30 * 60 * 1000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
 
   const expertise = expertiseData?.results || expertiseData?.data || (Array.isArray(expertiseData) ? expertiseData : []);
@@ -87,10 +91,13 @@ const MechanicProfile = () => {
   const isMechanic = true;
 
   const { data: repairRequests, refetch: refetchRequests } = useRepairRequests(undefined, isMechanic);
+  const { data: analyticsData, refetch: refetchAnalytics } = useMechanicAnalytics(isMechanic);
+  const { data: walletResponse, refetch: refetchWallet } = useWallet();
+  const { data: earningsResponse, refetch: refetchEarnings } = useEarnings();
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refetchRequests()]);
+    await Promise.all([refetch(), refetchRequests(), refetchAnalytics(), refetchWallet(), refetchEarnings()]);
     setRefreshing(false);
   };
 
@@ -183,10 +190,34 @@ const MechanicProfile = () => {
   const isVerified = userData?.is_verified || false;
   const profileImage = (mechanicData?.mechanic_profile as any)?.selfie || (userData as any)?.profile_picture || (userData as any)?.image || null;
   
-  // Stats data
-  const completedJobs = repairRequests?.data?.filter((r: any) => r.status === 'completed')?.length || 0;
-  const pendingJobs = repairRequests?.data?.filter((r: any) => r.status === 'pending')?.length || 0;
-  const totalEarnings = (mechanicData?.mechanic_profile as any)?.total_earnings || 0;
+  // Stats data - unified with Home & Earnings using backend analytics and wallet balance
+  const rawAnalytics = analyticsData?.data || analyticsData || {};
+  const analyticsSummary = rawAnalytics.summary || {};
+  const breakdown = rawAnalytics.breakdown || {};
+  const statusCounts = breakdown.requests_by_status || {};
+
+  const completedJobs =
+    analyticsSummary.completed_repair_requests != null
+      ? Number(analyticsSummary.completed_repair_requests)
+      : earningsResponse?.data?.mechanic_earnings?.completed_tasks != null
+      ? Number(earningsResponse.data.mechanic_earnings.completed_tasks)
+      : Number(statusCounts.verify_completed || 0) + Number(statusCounts.completed || 0);
+
+  const pendingJobs =
+    statusCounts.pending != null
+      ? Number(statusCounts.pending)
+      : analyticsSummary.pending_repair_requests != null
+      ? Number(analyticsSummary.pending_repair_requests)
+      : 0;
+
+  const rawBalance =
+    walletResponse?.data?.balance ??
+    (walletResponse as any)?.balance ??
+    earningsResponse?.data?.mechanic_earnings?.total_earnings ??
+    earningsResponse?.data?.total_combined_earnings ??
+    (mechanicData?.mechanic_profile as any)?.total_earnings ??
+    0;
+  const totalEarnings = typeof rawBalance === 'string' ? parseFloat(rawBalance) || 0 : Number(rawBalance) || 0;
 
   const isComplete = Boolean((profileData as any)?.data?.kyc?.is_complete || (profileData as any)?.kyc?.is_complete);
   const isApproved = Boolean((profileData as any)?.data?.mechanic_profile?.is_approved || (profileData as any)?.mechanic_profile?.is_approved);
@@ -328,7 +359,7 @@ const MechanicProfile = () => {
                   </View>
 
                   {/* Role Badge */}
-                  <View className="bg-primary-50 px-3 py-1.5 rounded-lg border border-primary-100 flex-row items-center gap-1.5">
+                  <View className="bg-primary-50 px-3 py-1.5 rounded-lg border border-primary-100 flex-row items-center gap-1">
                     <View className="w-1.5 h-1.5 rounded-full bg-primary-500" />
                     <Text className="text-primary-600 text-xs font-NunitoBold">
                       Mechanic
@@ -340,7 +371,7 @@ const MechanicProfile = () => {
                 <View className="flex-row mt-4 pt-4 border-t border-gray-200">
                   <TouchableOpacity 
                     activeOpacity={0.7}
-                    onPress={() => router.push({ pathname: mechanicRoutes.home as any, params: { tab: 'order' } })}
+                    onPress={() => router.push({ pathname: mechanicRoutes.order as any, params: { tab: 'completed' } })}
                     className="flex-1 items-center justify-center py-2 bg-gray-50 rounded-xl mx-2"
                   >
                     <Text className="text-gray-900 text-lg font-NunitoBold mb-0.5">
@@ -354,7 +385,7 @@ const MechanicProfile = () => {
                   
                   <TouchableOpacity 
                     activeOpacity={0.7}
-                    onPress={() => router.push({ pathname: mechanicRoutes.home as any, params: { tab: 'order' } })}
+                    onPress={() => router.push({ pathname: mechanicRoutes.order as any, params: { tab: 'pending' } })}
                     className="flex-1 items-center justify-center py-2 bg-gray-50 rounded-xl mx-2"
                   >
                     <Text className="text-gray-900 text-lg font-NunitoBold mb-0.5">
@@ -372,7 +403,7 @@ const MechanicProfile = () => {
                     className="flex-1 items-center justify-center py-2 bg-gray-50 rounded-xl mx-2"
                   >
                     <Text className="text-gray-900 text-lg font-NunitoBold mb-0.5">
-                      ₦{totalEarnings >= 1000 ? `${(totalEarnings / 1000).toFixed(1)}k` : totalEarnings}
+                      ₦{totalEarnings >= 1000 ? `${(totalEarnings / 1000).toFixed(1)}k` : totalEarnings.toLocaleString()}
                     </Text>
                     <View className="flex-row items-center">
                       <Text className="text-gray-500 text-xs font-NunitoBold mr-1">Earnings</Text>

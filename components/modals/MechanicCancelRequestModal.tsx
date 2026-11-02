@@ -18,7 +18,9 @@ interface MechanicCancelRequestModalProps {
 const cancelReasons = [
   'Customer not available',
   'Unable to reach location',
+  'Fault unrepairable on-site (needs tow/workshop)',
   'Parts not available',
+  'Safety hazard at location',
   'Emergency/Personal issue',
   'Scheduling conflict',
   'Customer requested cancellation',

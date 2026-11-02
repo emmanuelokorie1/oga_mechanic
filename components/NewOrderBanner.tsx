@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  Modal,
   TouchableOpacity,
   Animated,
   Platform,
@@ -291,10 +292,16 @@ export const NewOrderBanner: React.FC<NewOrderBannerProps> = ({
     '17899';
 
   return (
-    <>
+    <Modal
+      transparent
+      visible={totalOrders > 0}
+      animationType="none"
+      onRequestClose={handleCloseAll}
+      statusBarTranslucent
+    >
       {/* ── Dark Backdrop Overlay (Modal Experience) ────────────────────────── */}
       <Animated.View
-        pointerEvents="auto"
+        pointerEvents={totalOrders > 0 ? 'auto' : 'none'}
         style={[
           StyleSheet.absoluteFill,
           {
@@ -566,7 +573,7 @@ export const NewOrderBanner: React.FC<NewOrderBannerProps> = ({
             </TouchableOpacity>
 
             {/* Quick Accept & Decline Actions for Busy Mechanics */}
-            <View className="flex-row items-center justify-between mt-2.5 gap-2.5">
+            <View className="flex-row items-center justify-between mt-2.5 gap-2">
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => handleDeclineOrder(currentOrder)}
@@ -580,7 +587,7 @@ export const NewOrderBanner: React.FC<NewOrderBannerProps> = ({
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() => handleAcceptOrder(currentOrder)}
-                className="flex-1 py-2.5 rounded-full bg-[#00984C] items-center justify-center flex-row gap-1.5 shadow-sm active:bg-[#008040]"
+                className="flex-1 py-2.5 rounded-full bg-[#00984C] items-center justify-center flex-row gap-1 shadow-sm active:bg-[#008040]"
               >
                 <MaterialCommunityIcons name="check-bold" size={13} color="#FFFFFF" />
                 <Text className="text-white font-NunitoExtraBold text-[12.5px]">
@@ -591,7 +598,7 @@ export const NewOrderBanner: React.FC<NewOrderBannerProps> = ({
           </View>
         </Animated.View>
       </Animated.View>
-    </>
+    </Modal>
   );
 };
 

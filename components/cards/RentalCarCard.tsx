@@ -28,7 +28,7 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
     <TouchableOpacity
       onPress={() => onPress(item)}
       activeOpacity={0.92}
-      className="bg-white rounded-3xl p-3.5 mb-5 border border-gray-200/90"
+      className="bg-white rounded-3xl p-3 mb-5 border border-gray-200/90"
     >
       {/* ── 1. Inner Framed Image Showcase Stage (Static & Stable) ── */}
       <View className="w-full h-44 bg-[#F8FAFC] rounded-2xl relative overflow-hidden items-center justify-center border border-gray-100">
@@ -48,7 +48,7 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
         />
 
         {/* Top-Left Category Badge */}
-        <View className="absolute top-2.5 left-2.5">
+        <View className="absolute top-2 left-2.5">
           <View
             className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 shadow-sm ${
               isVan ? 'bg-blue-600' : isTruck ? 'bg-amber-600' : 'bg-primary-500'
@@ -66,7 +66,7 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
         </View>
 
         {/* Top-Right Rating Badge */}
-        <View className="absolute top-2.5 right-2.5">
+        <View className="absolute top-2 right-2.5">
           <View className="bg-white/95 px-2 py-0.5 rounded-full flex-row items-center gap-1 shadow-sm border border-white/80">
             <MaterialCommunityIcons name="star" size={12} color="#F59E0B" />
             <Text className="text-[10px] font-NunitoExtraBold text-gray-800">
@@ -102,14 +102,14 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
 
         {/* 3-Column Symmetrical Specs Tiles */}
         <View className="flex-row items-center gap-2 mb-3">
-          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1.5">
+          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1">
             <MaterialCommunityIcons name="car-shift-pattern" size={13} color="#64748B" />
             <Text className="text-[11px] font-NunitoBold text-gray-700" numberOfLines={1}>
               {transmissionLabel}
             </Text>
           </View>
 
-          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1.5">
+          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1">
             <MaterialCommunityIcons
               name={isVan ? "weight" : isTruck ? "truck-cargo-container" : "account-group-outline"}
               size={13}
@@ -120,7 +120,7 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
             </Text>
           </View>
 
-          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1.5">
+          <View className="flex-1 bg-gray-50 border border-gray-100/90 rounded-xl py-2 px-2 items-center flex-row justify-center gap-1">
             <MaterialCommunityIcons name="gas-station-outline" size={13} color="#64748B" />
             <Text className="text-[11px] font-NunitoBold text-gray-700" numberOfLines={1}>
               {fuelType}
@@ -143,7 +143,7 @@ const RentalCarCard: React.FC<RentalCarCardProps> = React.memo(({ item, onPress 
             </View>
           </View>
 
-          <View className="bg-primary-500 px-4 py-2 rounded-xl flex-row items-center gap-1.5 shadow-sm shadow-primary-500/25">
+          <View className="bg-primary-500 px-4 py-2 rounded-xl flex-row items-center gap-1 shadow-sm shadow-primary-500/25">
             <Text className="text-xs font-NunitoExtraBold text-white">Book Now</Text>
             <MaterialCommunityIcons name="arrow-right" size={14} color="#FFFFFF" />
           </View>

@@ -7,3 +7,4 @@ export { default as TrackMilestoneStepper } from './TrackMilestoneStepper';
 export { default as TrackInvoiceCard } from './TrackInvoiceCard';
 export { default as TrackReviewCard } from './TrackReviewCard';
 export { default as TrackBookingDetailsCard } from './TrackBookingDetailsCard';
+export { default as CustomerProblemResolutionsCard } from './CustomerProblemResolutionsCard';

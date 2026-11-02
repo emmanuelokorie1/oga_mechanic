@@ -68,7 +68,7 @@ export const TrackReviewCard: React.FC<TrackReviewCardProps> = ({
                 );
               }}
               disabled={isDeleting}
-              className="p-1.5 bg-red-50 rounded-xl border border-red-100 ml-2 active:scale-95"
+              className="p-1 bg-red-50 rounded-xl border border-red-100 ml-2 active:scale-95"
               activeOpacity={0.7}
             >
               {isDeleting ? (

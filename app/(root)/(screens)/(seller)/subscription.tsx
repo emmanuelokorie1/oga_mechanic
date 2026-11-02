@@ -171,7 +171,7 @@ const SellerSubscription = () => {
 
             {/* Countdown / Expiry Pill */}
             {daysRemaining !== null && (
-              <View className="bg-white rounded-xl p-3.5 flex-row items-center justify-between border border-emerald-100">
+              <View className="bg-white rounded-xl p-3 flex-row items-center justify-between border border-emerald-100">
                 <View className="flex-row items-center">
                   <ClockIcon size={16} color="#059669" />
                   <Text className="text-xs font-NunitoBold text-emerald-900 ml-2">

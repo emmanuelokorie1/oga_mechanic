@@ -366,7 +366,7 @@ const MerchantProfile = () => {
         <View className="px-5 space-y-6">
           {/* Tabs */}
           <Animated.View entering={FadeInDown.delay(200).duration(600).springify()}>
-            <View className="flex-row bg-white rounded-2xl p-1.5 shadow-sm border border-gray-100">
+            <View className="flex-row bg-white rounded-2xl p-1 shadow-sm border border-gray-100">
               <TouchableOpacity
                 onPress={() => setActiveTab('products')}
                 className={`flex-1 py-3 rounded-xl ${activeTab === 'products' ? 'bg-gray-100' : 'bg-transparent'}`}

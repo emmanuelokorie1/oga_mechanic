@@ -627,7 +627,7 @@ const ProductDetails = () => {
                       key={bid.id}
                       onPress={() => handleBidClick(bid)}
                       activeOpacity={0.75}
-                      className="flex-row items-center justify-between p-3.5 bg-gray-50 rounded-2xl border border-gray-100 active:bg-gray-100"
+                      className="flex-row items-center justify-between p-3 bg-gray-50 rounded-2xl border border-gray-100 active:bg-gray-100"
                     >
                       <View className="flex-row items-center flex-1 mr-2">
                         <View className="w-10 h-10 rounded-full bg-primary-100 items-center justify-center mr-3 border border-primary-200">
@@ -760,7 +760,7 @@ const ProductDetails = () => {
               </View>
               <View className="space-y-2.5">
                 {productData.vehicle_compatibility.map((compat: any, index: number) => (
-                  <View key={index} className="bg-gray-50 rounded-2xl p-3.5 border border-gray-100">
+                  <View key={index} className="bg-gray-50 rounded-2xl p-3 border border-gray-100">
                     <Text className="text-xs font-NunitoBold text-primary-600 mb-1.5 uppercase tracking-wider">
                       Vehicle {index + 1}: {getMakeName(compat.make)}
                     </Text>

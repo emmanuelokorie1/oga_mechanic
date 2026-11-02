@@ -97,45 +97,60 @@ export const useCategories = () => {
   });
 };
 
+let lastShopPrefetchTime = 0;
+let shopPrefetchPromise: Promise<any> | null = null;
+
 /**
  * Prefetches the first page of shop products and all categories into the React Query cache.
  * Call this upon login, tab mounting, or home screen display so the Shop tab renders instantly without a loader.
  */
 export const prefetchShopData = async (queryClient: any) => {
   if (!queryClient) return;
-  try {
-    const productsPromise = queryClient.prefetchInfiniteQuery({
-      queryKey: productKeys.list(undefined, '', '', 'infinite'),
-      queryFn: ({ pageParam = 0 }: { pageParam?: unknown }) =>
-        productsAPI.getProducts(undefined, '', '', (pageParam as number) || 0, 20),
-      initialPageParam: 0,
-      getNextPageParam: (lastPage: any) => {
-        if (lastPage?.data && !Array.isArray(lastPage.data) && lastPage.data.next) {
-          try {
-            const url = new URL(lastPage.data.next);
-            const offset = url.searchParams.get('offset');
-            return offset ? parseInt(offset, 10) : undefined;
-          } catch {
-            return undefined;
+  const now = Date.now();
+  // Don't re-prefetch if prefetched within the last 5 minutes
+  if (now - lastShopPrefetchTime < 5 * 60 * 1000) return;
+  if (shopPrefetchPromise) return shopPrefetchPromise;
+
+  shopPrefetchPromise = (async () => {
+    try {
+      lastShopPrefetchTime = now;
+      const productsPromise = queryClient.prefetchInfiniteQuery({
+        queryKey: productKeys.list(undefined, '', '', 'infinite'),
+        queryFn: ({ pageParam = 0 }: { pageParam?: unknown }) =>
+          productsAPI.getProducts(undefined, '', '', (pageParam as number) || 0, 20),
+        initialPageParam: 0,
+        getNextPageParam: (lastPage: any) => {
+          if (lastPage?.data && !Array.isArray(lastPage.data) && lastPage.data.next) {
+            try {
+              const url = new URL(lastPage.data.next);
+              const offset = url.searchParams.get('offset');
+              return offset ? parseInt(offset, 10) : undefined;
+            } catch {
+              return undefined;
+            }
           }
-        }
-        return undefined;
-      },
-      pages: 1,
-      staleTime: 5 * 60 * 1000,
-    });
+          return undefined;
+        },
+        pages: 1,
+        staleTime: 5 * 60 * 1000,
+      });
 
-    const categoriesPromise = queryClient.prefetchQuery({
-      queryKey: productKeys.categories(),
-      queryFn: () => productsAPI.getCategories(),
-      staleTime: 10 * 60 * 1000,
-    });
+      const categoriesPromise = queryClient.prefetchQuery({
+        queryKey: productKeys.categories(),
+        queryFn: () => productsAPI.getCategories(),
+        staleTime: 10 * 60 * 1000,
+      });
 
-    await Promise.allSettled([productsPromise, categoriesPromise]);
-  } catch (error) {
-    // Non-blocking prefetch failure
-    console.warn('Background shop prefetch encountered an issue:', error);
-  }
+      await Promise.allSettled([productsPromise, categoriesPromise]);
+    } catch (error) {
+      // Non-blocking prefetch failure
+      console.warn('Background shop prefetch encountered an issue:', error);
+    } finally {
+      shopPrefetchPromise = null;
+    }
+  })();
+
+  return shopPrefetchPromise;
 };
 
 /**
@@ -213,12 +228,15 @@ export const useFavoriteProducts = () => {
   });
 };
 
-export const useActiveBiddingProducts = () => {
+export const useActiveBiddingProducts = (enabled: boolean = true) => {
   return useQuery<ProductListAPIResponse, Error>({
     queryKey: [...productKeys.all, 'bidding', 'active'] as const,
     queryFn: () => productsAPI.getActiveBiddingProducts(),
+    enabled: enabled,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
     placeholderData: (previousData) => previousData,
     retry: 2,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),

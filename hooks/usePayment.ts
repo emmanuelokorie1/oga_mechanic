@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { productsAPI, PaymentVerificationResponse, PaymentStatusResponse } from '@/lib/api/products';
+import { mechanicAPI } from '@/lib/api/mechanic';
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 // Query keys for payment
@@ -10,10 +11,21 @@ export const paymentKeys = {
 };
 
 // Verify payment by reference
-export const useVerifyPayment = (reference: string, options?: { enabled?: boolean }) => {
-  return useQuery<PaymentVerificationResponse, Error>({
-    queryKey: paymentKeys.verification(reference),
-    queryFn: () => productsAPI.verifyPayment(reference),
+export const useVerifyPayment = (
+  reference: string,
+  options?: { enabled?: boolean; orderId?: string; orderType?: string }
+) => {
+  const isMechanic =
+    options?.orderType === 'mechanic' || options?.orderType === 'repair_request';
+
+  return useQuery<any, Error>({
+    queryKey: [...paymentKeys.verification(reference), options?.orderId, options?.orderType],
+    queryFn: () => {
+      if (isMechanic && options?.orderId) {
+        return mechanicAPI.verifyRepairPayment(options.orderId, reference);
+      }
+      return productsAPI.verifyPayment(reference);
+    },
     enabled: !!reference && (options?.enabled ?? true),
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10000),
@@ -37,10 +49,11 @@ export const usePaymentStatus = (orderId: string, options?: { enabled?: boolean;
 interface UsePaymentPollingOptions {
   reference: string;
   orderId: string;
+  orderType?: string;
   timeoutMs?: number;
   pollIntervalMs?: number;
-  onSuccess?: (data: PaymentVerificationResponse) => void;
-  onFailed?: (data: PaymentVerificationResponse) => void;
+  onSuccess?: (data: any) => void;
+  onFailed?: (data: any) => void;
   onTimeout?: () => void;
   onError?: (error: Error) => void;
 }
@@ -48,6 +61,7 @@ interface UsePaymentPollingOptions {
 export const usePaymentPolling = ({
   reference,
   orderId,
+  orderType,
   timeoutMs = 300000, // 5 minutes default timeout
   pollIntervalMs = 3000, // Poll every 3 seconds
   onSuccess,
@@ -56,13 +70,14 @@ export const usePaymentPolling = ({
   onError,
 }: UsePaymentPollingOptions) => {
   const [isPolling, setIsPolling] = useState(false);
-  const [paymentResult, setPaymentResult] = useState<PaymentVerificationResponse | null>(null);
+  const [paymentResult, setPaymentResult] = useState<any | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
+  const isCallingRef = useRef<boolean>(false);
 
   const cleanup = useCallback(() => {
     if (timeoutRef.current) {
@@ -75,19 +90,48 @@ export const usePaymentPolling = ({
     }
   }, []);
 
-  const verifyPayment = useCallback(async () => {
-    try {
-      const result = await productsAPI.verifyPayment(reference);
-      
-      const payment_status = result.data?.payment_status?.toLowerCase();
+  const isMechanic =
+    orderType === 'mechanic' || orderType === 'repair_request';
 
-      if (payment_status === 'success' || payment_status === 'paid' || payment_status === 'successful') {
+  const verifyPayment = useCallback(async () => {
+    if (isCallingRef.current) {
+      return false;
+    }
+    isCallingRef.current = true;
+
+    try {
+      let result: any;
+      if (isMechanic && orderId) {
+        result = await mechanicAPI.verifyRepairPayment(orderId, reference);
+      } else {
+        result = await productsAPI.verifyPayment(reference);
+      }
+      
+      const payment_status = (
+        result?.data?.payment_status ||
+        result?.payment_status ||
+        (result?.status === true ? 'success' : '') ||
+        ''
+      ).toString().toLowerCase();
+
+      const isSuccess =
+        payment_status === 'success' ||
+        payment_status === 'paid' ||
+        payment_status === 'successful' ||
+        result?.status === true;
+
+      const isFailed =
+        payment_status === 'failed' ||
+        payment_status === 'cancelled' ||
+        result?.status === false;
+
+      if (isSuccess) {
         cleanup();
         setIsPolling(false);
         setPaymentResult(result);
         onSuccess?.(result);
         return true;
-      } else if (payment_status === 'failed' || payment_status === 'cancelled') {
+      } else if (isFailed) {
         cleanup();
         setIsPolling(false);
         setPaymentResult(result);
@@ -102,8 +146,10 @@ export const usePaymentPolling = ({
       setError(error);
       onError?.(error);
       return false;
+    } finally {
+      isCallingRef.current = false;
     }
-  }, [reference, cleanup, onSuccess, onFailed, onError]);
+  }, [reference, orderId, isMechanic, cleanup, onSuccess, onFailed, onError]);
 
   const startPolling = useCallback(() => {
     if (!reference) return;

@@ -257,7 +257,7 @@ const AddBankModal = ({ isVisible, onClose }: AddBankModalProps) => {
                   placeholder="Search bank name..."
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  className="bg-gray-50 p-3.5 rounded-2xl font-NunitoMedium mb-3 border border-gray-200 text-gray-900 text-base"
+                  className="bg-gray-50 p-3 rounded-2xl font-NunitoMedium mb-3 border border-gray-200 text-gray-900 text-base"
                   placeholderTextColor="#9CA3AF"
                   autoFocus
                 />
@@ -360,7 +360,7 @@ const AddBankModal = ({ isVisible, onClose }: AddBankModalProps) => {
                   </View>
 
                   {accountName ? (
-                    <View className="bg-emerald-50 p-3.5 rounded-2xl mb-5 border border-emerald-100 flex-row items-center">
+                    <View className="bg-emerald-50 p-3 rounded-2xl mb-5 border border-emerald-100 flex-row items-center">
                       <CheckCircleIcon size={18} color="#059669" />
                       <Text className="text-emerald-800 font-NunitoBold ml-2 flex-1 text-sm">
                         {accountName}

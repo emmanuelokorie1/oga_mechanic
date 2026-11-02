@@ -40,7 +40,7 @@ export const TrackSearchingHero: React.FC<TrackSearchingHeroProps> = ({
 
       {/* If wait exceeds 3 minutes, provide helpful options */}
       {elapsedSeconds >= 180 && (
-        <View className="mt-4 pt-3.5 border-t border-amber-200/70 bg-white/90 p-3.5 rounded-2xl border">
+        <View className="mt-4 pt-3.5 border-t border-amber-200/70 bg-white/90 p-3 rounded-2xl border">
           <Text className="text-xs font-NunitoBold text-amber-950 mb-1">
             Taking longer than expected?
           </Text>

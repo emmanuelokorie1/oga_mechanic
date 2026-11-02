@@ -740,7 +740,7 @@ const CompleteKYC = () => {
         <TouchableOpacity
           onPress={() => handleStepSwitch(1)}
           activeOpacity={0.7}
-          className={`flex-1 flex-row items-center p-2.5 rounded-xl border ${
+          className={`flex-1 flex-row items-center p-2 rounded-xl border ${
             currentStep === 1
               ? "bg-primary-50/60 border-primary-500"
               : "bg-gray-50 border-gray-100"
@@ -785,7 +785,7 @@ const CompleteKYC = () => {
         <TouchableOpacity
           onPress={() => handleStepSwitch(2)}
           activeOpacity={0.7}
-          className={`flex-1 flex-row items-center p-2.5 rounded-xl border ${
+          className={`flex-1 flex-row items-center p-2 rounded-xl border ${
             currentStep === 2
               ? "bg-primary-50/60 border-primary-500"
               : "bg-gray-50 border-gray-100"

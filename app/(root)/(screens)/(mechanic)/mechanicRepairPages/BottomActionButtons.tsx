@@ -9,6 +9,7 @@ import {
   MapPinIcon,
   ShieldCheckIcon,
   WrenchScrewdriverIcon,
+  PlusCircleIcon,
 } from 'react-native-heroicons/outline';
 
 interface BottomActionButtonsProps {
@@ -21,6 +22,9 @@ interface BottomActionButtonsProps {
   declineRequestMutation: any;
   updateStatusMutation: any;
   cancelRequestMutation: any;
+  onOpenAddResolution?: () => void;
+  onVerifyPayment?: () => void;
+  isVerifyingPayment?: boolean;
 }
 
 const BottomActionButtons: React.FC<BottomActionButtonsProps> = ({
@@ -33,10 +37,19 @@ const BottomActionButtons: React.FC<BottomActionButtonsProps> = ({
   declineRequestMutation,
   updateStatusMutation,
   cancelRequestMutation,
+  onOpenAddResolution,
+  onVerifyPayment,
+  isVerifyingPayment = false,
 }) => {
   const insets = useSafeAreaInsets();
 
-  if (status === 'completed' || status === 'verify_completed' || status === 'cancelled' || status === 'declined') {
+  if (
+    status === 'verify_completed' ||
+    status === 'cancelled' ||
+    status === 'declined' ||
+    request?.verify_completed_at ||
+    (status === 'completed' && !onVerifyPayment)
+  ) {
     return null;
   }
 
@@ -238,23 +251,80 @@ const BottomActionButtons: React.FC<BottomActionButtonsProps> = ({
             </>
           )}
 
-          {/* In Progress: Complete Job */}
+          {/* In Progress: Add Fault + Complete Job, with Cancel as secondary action */}
           {status === 'in_progress' && (
+            <View className="flex-1">
+              <View className="flex-row items-center justify-between gap-3">
+                {/* Add Fault — 42% */}
+                <TouchableOpacity
+                  onPress={onOpenAddResolution}
+                  disabled={isAnyLoading || !onOpenAddResolution}
+                  activeOpacity={0.8}
+                  style={{ flex: 0.42 }}
+                  className={`flex-row items-center justify-center bg-amber-500 rounded-2xl py-3.5 shadow-sm shadow-amber-500/30 ${
+                    isAnyLoading ? 'opacity-60' : ''
+                  }`}
+                >
+                  <PlusCircleIcon size={18} color="#FFFFFF" />
+                  <Text className="text-white font-NunitoExtraBold text-sm ml-1.5">
+                    Add Fault
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Complete Repair Job — 58% */}
+                <TouchableOpacity
+                  onPress={() => openActionConfirmation('completed')}
+                  disabled={isUpdating}
+                  activeOpacity={0.8}
+                  style={{ flex: 0.58 }}
+                  className={`flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
+                    isUpdating ? 'opacity-60' : ''
+                  }`}
+                >
+                  {isUpdating ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <CheckCircleIcon size={20} color="#FFFFFF" />
+                      <Text className="text-white font-NunitoExtraBold text-sm ml-1.5">
+                        Complete Job
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Cancel option if unable to complete repair on-site */}
+              <TouchableOpacity
+                onPress={() => setCancelModalVisible(true)}
+                disabled={isAnyLoading}
+                activeOpacity={0.7}
+                className="items-center justify-center pt-2 pb-0.5"
+              >
+                <Text className="text-xs font-NunitoSemiBold text-red-600">
+                  Unable to complete repair on-site? Cancel Request
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Completed: Verify Customer Online Payment */}
+          {status === 'completed' && onVerifyPayment && (
             <TouchableOpacity
-              onPress={() => openActionConfirmation('completed')}
-              disabled={isUpdating}
+              onPress={onVerifyPayment}
+              disabled={isVerifyingPayment}
               activeOpacity={0.8}
               className={`flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3.5 shadow-sm shadow-emerald-600/30 ${
-                isUpdating ? 'opacity-60' : ''
+                isVerifyingPayment ? 'opacity-60' : ''
               }`}
             >
-              {isUpdating ? (
+              {isVerifyingPayment ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <CheckCircleIcon size={20} color="#FFFFFF" />
-                  <Text className="text-white font-NunitoExtraBold text-base ml-2">
-                    Complete Repair Job
+                  <ShieldCheckIcon size={20} color="#FFFFFF" />
+                  <Text className="text-white font-NunitoExtraBold text-sm ml-2">
+                    Verify Customer Payment
                   </Text>
                 </>
               )}

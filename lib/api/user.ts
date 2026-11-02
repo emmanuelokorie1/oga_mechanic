@@ -542,12 +542,29 @@ export interface WalletTransaction {
   reference?: string;
 }
 
-export interface WalletData {
+export interface WalletUser {
   id: string;
-  user: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  active_role: string;
+  date_joined?: string;
+  last_login?: string | null;
+  phone_number?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WalletData {
+  id: number | string;
+  user: WalletUser | string;
   balance: string | number;
   currency: string;
   is_active: boolean;
+  daily_limit?: string | number;
+  monthly_limit?: string | number;
+  created_at?: string;
+  updated_at?: string;
   transactions?: WalletTransaction[];
 }
 
@@ -733,6 +750,21 @@ function buildVehicleMultipartFormData(payload: AddVehiclePayload): FormData {
   return formData;
 }
 
+// In-flight GET promise cache to deduplicate simultaneous requests
+const inFlightUserPromises = new Map<string, Promise<any>>();
+
+const dedupeInFlight = <T>(key: string, fetcher: () => Promise<T>): Promise<T> => {
+  const existing = inFlightUserPromises.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = fetcher().finally(() => {
+    inFlightUserPromises.delete(key);
+  });
+  inFlightUserPromises.set(key, promise);
+  return promise;
+};
+
 // API Functions
 export const userAPI = {
   // Change Password
@@ -743,14 +775,18 @@ export const userAPI = {
 
   // Get Wallet details
   getWallet: async (): Promise<WalletResponse> => {
-    const response = await api.get(USER_ENDPOINTS.WALLET);
-    return response.data;
+    return dedupeInFlight('user-wallet', async () => {
+      const response = await api.get(USER_ENDPOINTS.WALLET);
+      return response.data;
+    });
   },
 
   // Get consolidated Earnings
   getEarnings: async (): Promise<UserEarningsResponse> => {
-    const response = await api.get(USER_ENDPOINTS.EARNINGS);
-    return response.data;
+    return dedupeInFlight('user-earnings', async () => {
+      const response = await api.get(USER_ENDPOINTS.EARNINGS);
+      return response.data;
+    });
   },
 
   // Get withdrawal history
@@ -879,46 +915,34 @@ export const userAPI = {
 
   // Get primary user profile
   getPrimaryProfile: async (): Promise<PrimaryUserProfileResponse> => {
-
-
-    try {
+    return dedupeInFlight('primary-profile', async () => {
       const response = await api.get(USER_ENDPOINTS.PRIMARY_PROFILE);
-
       return response.data;
-    } catch (error: any) {
-
-      throw error;
-    }
+    });
   },
 
   // Get merchant profile
   getMerchantProfile: async (): Promise<MerchantProfileResponse> => {
-    try {
+    return dedupeInFlight('merchant-profile', async () => {
       const response = await api.get<MerchantProfileResponse>('/users/profile/merchant/');
       return response.data;
-    } catch (error: any) {
-      throw error;
-    }
+    });
   },
 
   // Get mechanic profile
   getMechanicProfile: async (): Promise<MechanicProfileResponse> => {
-    try {
+    return dedupeInFlight('mechanic-profile', async () => {
       const response = await api.get<MechanicProfileResponse>('/users/profile/mechanic/');
       return response.data;
-    } catch (error: any) {
-      throw error;
-    }
+    });
   },
 
   // Get vehicle rental profile
   getVehicleRentalProfile: async (): Promise<VehicleRentalProfileResponse> => {
-    try {
+    return dedupeInFlight('vehicle-rental-profile', async () => {
       const response = await api.get<VehicleRentalProfileResponse>(VEHICLE_RENTAL_ENDPOINTS.PROFILE);
       return response.data;
-    } catch (error: any) {
-      throw error;
-    }
+    });
   },
 
   // Create vehicle rental profile
@@ -1051,16 +1075,10 @@ export const userAPI = {
 
   // Get user roles
   getUserRoles: async (): Promise<UserRolesResponse> => {
-
-    
-    try {
+    return dedupeInFlight('user-roles', async () => {
       const response = await api.get(USER_ENDPOINTS.ROLES);
-
       return response.data;
-    } catch (error: any) {
-
-      throw error;
-    }
+    });
   },
 
   // Switch active role or add new role
@@ -1193,14 +1211,13 @@ export const userAPI = {
 
   // Get notifications
   getNotifications: async (offset = 0, limit = 10, filters?: { category?: string; is_read?: boolean }): Promise<any> => {
-    try {
+    const key = `notifications-${offset}-${limit}-${filters?.category || 'all'}-${filters?.is_read ?? 'all'}`;
+    return dedupeInFlight(key, async () => {
       const response = await api.get(USER_ENDPOINTS.NOTIFICATIONS, {
         params: { offset, limit, ...filters }
       });
       return response.data;
-    } catch (error: any) {
-      throw error;
-    }
+    });
   },
 
   // Get a specific notification

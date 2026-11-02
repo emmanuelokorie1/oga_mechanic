@@ -404,7 +404,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
               pathname: mechanicRoutes.shop as any,
               params: { categoryId: '24', category: 'Spare Part' },
             })}
-            className="h-[140px] rounded-[18px] p-3.5 overflow-hidden justify-between bg-[#1E293B]"
+            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-[#1E293B]"
             style={{ width: cardWidth }}
           >
             <MaterialCommunityIcons
@@ -434,7 +434,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
               pathname: mechanicRoutes.shop as any,
               params: { categoryId: '23', category: 'Car' },
             })}
-            className="h-[140px] rounded-[18px] p-3.5 overflow-hidden justify-between bg-primary-500"
+            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-primary-500"
             style={{ width: cardWidth }}
           >
             <MaterialCommunityIcons
@@ -470,7 +470,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadSpareParts') : router.push(sellerRoutes.uploadSpareParts as any)}
-            className="h-[140px] rounded-[18px] p-3.5 overflow-hidden justify-between bg-[#1E293B]"
+            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-[#1E293B]"
             style={{ width: cardWidth }}
           >
             <MaterialCommunityIcons
@@ -497,7 +497,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadCars') : router.push(sellerRoutes.uploadProducts as any)}
-            className="h-[140px] rounded-[18px] p-3.5 overflow-hidden justify-between bg-primary-500"
+            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-primary-500"
             style={{ width: cardWidth }}
           >
             <MaterialCommunityIcons

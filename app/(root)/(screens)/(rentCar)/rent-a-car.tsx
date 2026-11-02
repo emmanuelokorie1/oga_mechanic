@@ -666,7 +666,7 @@ const RentACarScreen = () => {
             : 'No rentals matched your current filters. Try adjusting your vehicle category, search terms, or price range.'}
         </Text>
 
-        <View className="w-full gap-2.5">
+        <View className="w-full gap-2">
           {isTowingEmpty && (
             <TouchableOpacity
               onPress={() =>
@@ -708,7 +708,7 @@ const RentACarScreen = () => {
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       {/* Header Bar */}
       <View className="flex-row items-center justify-between py-3 px-4 bg-white border-b border-gray-100">
-        <View className="flex-row items-center gap-2.5">
+        <View className="flex-row items-center gap-2">
           <BackArrowBtn />
           <Text className="text-xl font-NunitoExtraBold text-gray-900">Vehicle Rental</Text>
         </View>

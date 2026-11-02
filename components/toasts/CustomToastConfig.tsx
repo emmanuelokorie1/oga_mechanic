@@ -86,7 +86,7 @@ const CustomToastCard: React.FC<ToastConfigParams<any> & { variant: ToastVariant
           hide();
         }
       }}
-      className="w-[93%] max-w-[430px] bg-white rounded-[22px] p-3.5 border border-slate-200/90 overflow-hidden"
+      className="w-[93%] max-w-[430px] bg-white rounded-[22px] p-3 border border-slate-200/90 overflow-hidden"
       style={{
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 10 },

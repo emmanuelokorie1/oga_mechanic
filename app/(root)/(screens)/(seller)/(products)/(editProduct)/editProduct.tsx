@@ -969,7 +969,7 @@ const EditProduct = () => {
                   <SectionCard number={7} title="Bidding" subtitle="Let buyers compete">
                     {/* Existing Auction Info Summary */}
                     {currentBiddingWindow && (
-                      <View className="mb-4 p-3.5 bg-gray-50 rounded-xl border border-gray-200">
+                      <View className="mb-4 p-3 bg-gray-50 rounded-xl border border-gray-200">
                         <View className="flex-row items-center justify-between mb-2">
                           <Text className="text-xs font-NunitoBold text-gray-500 uppercase tracking-wider">
                             Current Auction Status

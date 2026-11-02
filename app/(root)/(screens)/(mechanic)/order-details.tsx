@@ -17,9 +17,23 @@ import MechanicActionConfirmationModal, { MechanicActionType } from '@/component
 import MechanicCancelRequestModal from '@/components/modals/MechanicCancelRequestModal';
 import JobCompletedModal from '@/components/modals/JobCompletedModal';
 import JobCompletionFormModal from '@/components/modals/JobCompletionFormModal';
+import AddProblemResolutionModal from '@/components/modals/AddProblemResolutionModal';
 import MechanicOTPVerificationModal from '@/components/modals/MechanicOTPVerificationModal';
+import { useMechanicPaymentReceivedStore } from '@/stores/mechanicPaymentReceivedStore';
 import { useCustomAlert } from '@/hooks/useCustomAlert';
-import { useRepairRequestDetail, useAcceptRepairRequest, useDeclineRepairRequest, useUpdateRepairRequestStatus, useCancelRepairRequest, useUpdateRepairRequest, useVerifyRepairRequestOtp } from '@/hooks/useRepairRequests';
+import {
+  useRepairRequestDetail,
+  useAcceptRepairRequest,
+  useDeclineRepairRequest,
+  useUpdateRepairRequestStatus,
+  useCancelRepairRequest,
+  useUpdateRepairRequest,
+  useVerifyRepairRequestOtp,
+  useProblemResolutions,
+  useAddProblemResolution,
+  useCompleteRepairJob,
+  useVerifyRepairPayment,
+} from '@/hooks/useRepairRequests';
 import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { getErrorMessage, getApiErrorMessage } from '@/utils/errorMessages';
 import { routes } from '@/constants/routes';
@@ -33,6 +47,9 @@ import {
   ShieldCheckIcon,
   PhoneIcon,
   ChatBubbleLeftRightIcon,
+  WrenchScrewdriverIcon,
+  PlusIcon,
+  TagIcon,
 } from 'react-native-heroicons/outline';
 import StatusBanner from './mechanicRepairPages/StatusBanner';
 import OrderMapView from './mechanicRepairPages/OrderMapView';
@@ -54,9 +71,11 @@ const MechanicOrderDetails = () => {
   const [actionType, setActionType] = useState<MechanicActionType | null>(null);
   const [jobCompletedModalVisible, setJobCompletedModalVisible] = useState(false);
   const [completionFormVisible, setCompletionFormVisible] = useState(false);
+  const [addProblemResolutionModalVisible, setAddProblemResolutionModalVisible] = useState(false);
   const [isFinishingJob, setIsFinishingJob] = useState(false);
   const [otpModalVisible, setOtpModalVisible] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [isStartingChat, setIsStartingChat] = useState(false);
   const { showSuccess, showError, showWarning, visible, alertConfig, hideAlert } = useCustomAlert();
@@ -77,6 +96,14 @@ const MechanicOrderDetails = () => {
     refetch
   } = useRepairRequestDetail(orderId);
 
+  // Fetch itemized problem resolutions (add-ons) - only eligible once accepted
+  const isResolutionsEligible = !!orderId && !!orderData?.data && orderData.data.status !== 'pending';
+  const {
+    data: problemResolutions = [],
+    isLoading: isLoadingResolutions,
+    refetch: refetchResolutions,
+  } = useProblemResolutions(orderId, isResolutionsEligible);
+
   // Fetch vehicle makes to resolve make/model names
   const { data: vehicleMakes } = useVehicleMakes();
 
@@ -84,32 +111,60 @@ const MechanicOrderDetails = () => {
   const customer = request?.customer;
   const status = request?.status || 'pending';
 
-  // Mutations for accepting/declining requests
+  // Mutations for accepting/declining requests & job management
   const acceptRequestMutation = useAcceptRepairRequest();
   const declineRequestMutation = useDeclineRepairRequest();
   const updateStatusMutation = useUpdateRepairRequestStatus();
   const cancelRequestMutation = useCancelRepairRequest();
   const updateRepairRequestMutation = useUpdateRepairRequest();
   const verifyOtpMutation = useVerifyRepairRequestOtp();
+  const addProblemResolutionMutation = useAddProblemResolution();
+  const completeRepairJobMutation = useCompleteRepairJob();
+  const verifyPaymentMutation = useVerifyRepairPayment();
 
-  // Helper function to get make name from ID
-  const getMakeName = (makeId: string | number) => {
-    if (!vehicleMakes || !makeId) return 'N/A';
-    const make = vehicleMakes.find((m) => m.id.toString() === makeId.toString());
-    return make?.name || `Make ID: ${makeId}`;
+  const isIdLike = (val: string | number | undefined | null): boolean => {
+    if (!val) return false;
+    const str = String(val).trim();
+    return /^\d+$/.test(str) || /^[0-9a-fA-F-]{16,}$/.test(str);
   };
 
-  // Helper function to get model name from ID
+  // Helper function to get make name from ID or string
+  const getMakeName = (makeId: string | number) => {
+    if (!makeId) return '';
+    if (typeof makeId === 'string' && !isIdLike(makeId)) return makeId;
+    if (!vehicleMakes) return typeof makeId === 'string' ? makeId : '';
+    const make = vehicleMakes.find(
+      (m) => m.id.toString() === makeId.toString() || m.name?.toLowerCase() === makeId.toString().toLowerCase()
+    );
+    return make?.name || (typeof makeId === 'string' && !isIdLike(makeId) ? makeId : '');
+  };
+
+  // Helper function to get model name from ID or string
   const getModelName = (makeId: string | number, modelId: string | number) => {
-    if (!vehicleMakes || !makeId || !modelId) return 'N/A';
-    const make = vehicleMakes.find((m) => m.id.toString() === makeId.toString());
-    const model = make?.models?.find((m) => m.id.toString() === modelId.toString());
-    return model?.name || `Model ID: ${modelId}`;
+    if (!modelId) return '';
+    let name = '';
+    if (typeof modelId === 'string' && !isIdLike(modelId)) {
+      name = modelId;
+    } else if (vehicleMakes) {
+      const make = vehicleMakes.find(
+        (m) => m.id.toString() === makeId?.toString() || m.name?.toLowerCase() === makeId?.toString().toLowerCase()
+      );
+      const model = make?.models?.find(
+        (m) => m.id.toString() === modelId.toString() || m.name?.toLowerCase() === modelId.toString().toLowerCase()
+      );
+      name = model?.name || (typeof modelId === 'string' && !isIdLike(modelId) ? modelId : '');
+    }
+    // Clean up if model already includes make name (e.g. "Mitsubishi MITSUBISHI Montero Sport")
+    const makeStr = getMakeName(makeId);
+    if (makeStr && name && name.toLowerCase().startsWith(makeStr.toLowerCase())) {
+      name = name.slice(makeStr.length).trim();
+    }
+    return name;
   };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), refetchResolutions()]);
     setRefreshing(false);
   };
 
@@ -314,7 +369,6 @@ const MechanicOrderDetails = () => {
 
       setIsVerifyingOtp(false);
       setOtpModalVisible(false);
-      showSuccess('Verified', 'Arrival code verified successfully. Starting repair...');
       Toast.show({
         type: 'success',
         text1: 'Code Verified ✅',
@@ -342,6 +396,40 @@ const MechanicOrderDetails = () => {
       'The backend requires the 6-digit arrival code provided by the client to transition the repair to in progress. Please ask the customer to display their arrival code.',
       [{ text: 'OK' }]
     );
+  };
+
+  const handleMechanicVerifyPayment = async () => {
+    if (!orderId) return;
+    setIsVerifyingPayment(true);
+    try {
+      const res = await verifyPaymentMutation.mutateAsync({
+        repairId: orderId,
+        reference: request?.payment_reference || undefined,
+      });
+
+      Toast.show({
+        type: 'success',
+        text1: 'Payment Verified! ✅',
+        text2: res?.message || 'Customer online payment verified.',
+      });
+
+      useMechanicPaymentReceivedStore.getState().showPaymentReceivedModal({
+        orderId: String(orderId),
+        amount: request?.actual_cost || request?.estimated_cost || 0,
+        customerName: customer?.first_name ? `${customer.first_name} ${customer.last_name || ''}`.trim() : undefined,
+        vehicleSummary: [makeName, modelName].filter(Boolean).join(' ').trim(),
+        paymentMethod: 'Paystack Online',
+      });
+
+      await refetch();
+    } catch (err: any) {
+      showError(
+        'Verification Pending',
+        getApiErrorMessage(err) || 'Customer has not completed online payment yet.'
+      );
+    } finally {
+      setIsVerifyingPayment(false);
+    }
   };
 
   const formatDate = (dateString: string | null | undefined) => {
@@ -457,7 +545,11 @@ const MechanicOrderDetails = () => {
         await acceptRequestMutation.mutateAsync(orderId);
         setActionModalVisible(false);
         setActionType(null);
-        showSuccess('Success', 'Repair request accepted successfully.');
+        Toast.show({
+          type: 'success',
+          text1: 'Request Accepted',
+          text2: 'Repair request accepted successfully.',
+        });
       } else if (actionType === 'decline') {
         await declineRequestMutation.mutateAsync(orderId);
         setActionModalVisible(false);
@@ -466,10 +558,14 @@ const MechanicOrderDetails = () => {
         setActionModalVisible(false);
         setActionType(null);
         if (!request?.is_otp_verified) {
-          setOtpModalVisible(true);
+          setTimeout(() => setOtpModalVisible(true), 350);
         } else {
           await refetch();
-          showSuccess('Success', 'Repair job is in progress.');
+          Toast.show({
+            type: 'success',
+            text1: 'In Progress',
+            text2: 'Repair job is in progress.',
+          });
         }
         return;
       } else {
@@ -477,7 +573,7 @@ const MechanicOrderDetails = () => {
         if (actionType === 'completed') {
           setActionModalVisible(false);
           setActionType(null);
-          setCompletionFormVisible(true);
+          setTimeout(() => setCompletionFormVisible(true), 350);
           return;
         }
 
@@ -499,12 +595,10 @@ const MechanicOrderDetails = () => {
           { related_object_id: orderId, status: actionType }
         );
 
-        // Arrival confirmed → go straight to customer OTP entry
+        // Arrival confirmed → go straight to customer OTP entry after action modal dismisses
         if (actionType === 'arrived' && !request?.is_otp_verified) {
           setOtpError(null);
-          setOtpModalVisible(true);
-        } else {
-          showSuccess('Success', statusMsg);
+          setTimeout(() => setOtpModalVisible(true), 350);
         }
       }
     } catch (error: any) {
@@ -571,18 +665,18 @@ const MechanicOrderDetails = () => {
       setCancelModalVisible(false);
       setCancelReason('');
       setSelectedCancelReason('');
-      showSuccess(
-        'Job Cancelled',
-        'The repair request has been cancelled successfully.'
-      );
+      Toast.show({
+        type: 'success',
+        text1: 'Job Cancelled',
+        text2: 'The repair request has been cancelled successfully.',
+      });
     } catch (error: any) {
-      try {
-        const errorMessage = getApiErrorMessage(error);
-        showError('Cancellation Failed', errorMessage);
-      } catch (alertError) {
-        console.error('Error displaying error message:', alertError);
-        showError('Cancellation Failed', 'An error occurred. Please try again.');
-      }
+      const errorMessage = getApiErrorMessage(error);
+      Toast.show({
+        type: 'error',
+        text1: 'Cancellation Failed',
+        text2: errorMessage || 'An error occurred. Please try again.',
+      });
     }
   };
 
@@ -592,29 +686,78 @@ const MechanicOrderDetails = () => {
     setSelectedCancelReason('');
   };
 
-  const handleFinalizeJob = async (resolutions: any[]) => {
+  const handleFinalizeJob = async (actualCost: number) => {
     if (!orderId) return;
 
     setIsFinishingJob(true);
     try {
-      await updateRepairRequestMutation.mutateAsync({
+      await completeRepairJobMutation.mutateAsync({
         requestId: orderId,
-        payload: {
-          data: {
-            status: 'completed',
-            problem_resolutions: resolutions
-          },
-          requestType: 'inbound'
-        }
+        actualCost,
       });
 
       setCompletionFormVisible(false);
-      setJobCompletedModalVisible(true);
+      setTimeout(() => setJobCompletedModalVisible(true), 350);
+      refetch();
     } catch (error: any) {
       const errorMessage = getApiErrorMessage(error);
-      showError('Update Failed', errorMessage);
+      const isVarianceError =
+        errorMessage.toLowerCase().includes('variance') ||
+        errorMessage.toLowerCase().includes('exceeds the maximum') ||
+        errorMessage.toLowerCase().includes('problem resolution');
+
+      if (isVarianceError) {
+        Alert.alert(
+          'Cost Limit Exceeded',
+          errorMessage,
+          [
+            {
+              text: 'Submit Add-on for Approval',
+              onPress: () => {
+                setCompletionFormVisible(false);
+                setTimeout(() => setAddProblemResolutionModalVisible(true), 350);
+              },
+            },
+            {
+              text: 'Adjust Cost',
+              style: 'cancel',
+            },
+          ]
+        );
+      } else {
+        Toast.show({
+          type: 'error',
+          text1: 'Completion Failed',
+          text2: errorMessage || 'An error occurred while finalizing repair.',
+        });
+      }
     } finally {
       setIsFinishingJob(false);
+    }
+  };
+
+  const handleAddProblemResolution = async (description: string, additionalCost: number) => {
+    if (!orderId) return;
+
+    try {
+      await addProblemResolutionMutation.mutateAsync({
+        repairId: orderId,
+        description,
+        additionalCost,
+      });
+      setAddProblemResolutionModalVisible(false);
+      Toast.show({
+        type: 'success',
+        text1: 'Add-on Submitted ✅',
+        text2: 'Your itemized resolution was submitted and is awaiting customer approval.',
+      });
+    } catch (error: any) {
+      const errorMessage = getApiErrorMessage(error);
+      Toast.show({
+        type: 'error',
+        text1: 'Submission Failed',
+        text2: errorMessage || 'Could not submit add-on. Please try again.',
+      });
     }
   };
 
@@ -727,17 +870,33 @@ const MechanicOrderDetails = () => {
             modelName={modelName}
           />
 
-          {/* Arrival Verification OTP */}
+          {/* Customer Arrival Verification */}
           {(status === 'accepted' || status === 'in_transit' || status === 'arrived') && (
             <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
               <View className="flex-row items-center justify-between mb-3">
                 <View className="flex-row items-center">
-                  <View className="w-10 h-10 bg-emerald-50 rounded-xl items-center justify-center mr-3 border border-emerald-100">
-                    <ShieldCheckIcon size={20} color="#059669" />
+                  <View className={`w-10 h-10 rounded-xl items-center justify-center mr-3 border ${
+                    request?.is_otp_verified 
+                      ? 'bg-emerald-50 border-emerald-200' 
+                      : status === 'arrived' 
+                      ? 'bg-amber-50 border-amber-200' 
+                      : 'bg-gray-100 border-gray-200'
+                  }`}>
+                    <ShieldCheckIcon size={20} color={request?.is_otp_verified ? '#059669' : status === 'arrived' ? '#D97706' : '#6B7280'} />
                   </View>
                   <View>
-                    <Text className="text-base font-NunitoExtraBold text-gray-900">Arrival Security Pass</Text>
-                    <Text className="text-[11px] font-NunitoMedium text-gray-400">Client verification checkpoint</Text>
+                    <Text className="text-base font-NunitoExtraBold text-gray-900">
+                      {request?.is_otp_verified 
+                        ? 'Arrival Verified' 
+                        : status === 'arrived' 
+                        ? 'Customer Code Required' 
+                        : 'Arrival Verification'}
+                    </Text>
+                    <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                      {request?.is_otp_verified 
+                        ? 'Client security checkpoint cleared' 
+                        : 'Ask customer for 6-digit security code'}
+                    </Text>
                   </View>
                 </View>
                 {request?.is_otp_verified && (
@@ -747,27 +906,41 @@ const MechanicOrderDetails = () => {
                 )}
               </View>
 
-              <View className={`rounded-xl p-4 items-center border ${request?.is_otp_verified ? 'bg-emerald-50/50 border-emerald-100' : 'bg-gray-50/80 border-gray-100'}`}>
-                <Text className="text-[10px] font-NunitoBold text-gray-400 uppercase tracking-widest mb-3">
-                  6-Digit Verification Code
-                </Text>
-                <View className="flex-row items-center space-x-2 gap-2">
-                  {getOtpDisplayValue(request?.otp_code).split('').map((digit, i) => (
-                    <View key={i} className={`w-9 h-11 ${request?.is_otp_verified ? 'bg-white border-emerald-300 shadow-xs' : 'bg-white border-gray-200 shadow-xs'} border rounded-lg items-center justify-center`}>
-                      <Text className={`text-xl font-NunitoExtraBold ${request?.is_otp_verified ? 'text-emerald-700' : 'text-gray-900'}`}>{digit}</Text>
-                    </View>
-                  ))}
+              {request?.is_otp_verified ? (
+                <View className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3 items-center">
+                  <Text className="text-xs font-NunitoBold text-emerald-800 text-center">
+                    Arrival confirmed and verified with client.
+                  </Text>
+                  <Text className="text-[11px] font-NunitoMedium text-emerald-600 text-center mt-0.5">
+                    Vehicle inspection and repair work are officially authorized.
+                  </Text>
                 </View>
-                {!request?.is_otp_verified ? (
-                  <Text className="text-[11px] font-NunitoMedium text-gray-500 mt-3 text-center px-4 leading-4">
-                    Upon arrival at the location, request the 6-digit confirmation code from the client to initiate work.
+              ) : status === 'arrived' ? (
+                <View className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 items-center">
+                  <Text className="text-xs font-NunitoBold text-amber-900 text-center">
+                    Client Verification Required
                   </Text>
-                ) : (
-                  <Text className="text-[11px] font-NunitoBold text-emerald-700 mt-2 text-center">
-                    Arrival confirmed by customer.
+                  <Text className="text-[11px] font-NunitoMedium text-amber-800 text-center mt-1 leading-4">
+                    Ask the customer for the 6-digit verification code displayed on their phone before starting work.
                   </Text>
-                )}
-              </View>
+                  <TouchableOpacity
+                    onPress={() => setOtpModalVisible(true)}
+                    activeOpacity={0.8}
+                    className="mt-3 w-full bg-emerald-600 rounded-xl py-3 flex-row items-center justify-center shadow-xs"
+                  >
+                    <ShieldCheckIcon size={18} color="#FFFFFF" />
+                    <Text className="text-white font-NunitoExtraBold text-xs ml-2">
+                      Enter Customer 6-Digit Code
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View className="bg-gray-50/80 border border-gray-100 rounded-xl p-3">
+                  <Text className="text-[11px] font-NunitoMedium text-gray-500 text-center leading-4">
+                    Once you arrive at the vehicle location and confirm arrival, you will request and enter the customer's 6-digit security code.
+                  </Text>
+                </View>
+              )}
             </View>
           )}
 
@@ -803,7 +976,7 @@ const MechanicOrderDetails = () => {
               </TouchableOpacity>
             </View>
 
-            <View className="bg-gray-50/80 rounded-xl p-3.5 border border-gray-100">
+            <View className="bg-gray-50/80 rounded-xl p-3 border border-gray-100">
               <Text className="text-base font-NunitoExtraBold text-gray-900">
                 {formatDate(request.preferred_date || request.requested_at)}
               </Text>
@@ -832,14 +1005,14 @@ const MechanicOrderDetails = () => {
               </View>
             </View>
 
-            <View className="bg-gray-50/80 rounded-xl p-3.5 mb-3 border border-gray-100">
+            <View className="bg-gray-50/80 rounded-xl p-3 mb-3 border border-gray-100">
               <Text className="text-sm font-NunitoSemiBold text-gray-800 leading-5">
                 {request.service_address || 'No address provided'}
               </Text>
             </View>
 
             {request.service_address && (
-              <View className="flex-row gap-2.5">
+              <View className="flex-row gap-2">
                 <TouchableOpacity
                   onPress={() => openInMaps(request.service_address)}
                   className="flex-1 flex-row items-center justify-center bg-gray-900 py-3 rounded-xl shadow-xs"
@@ -876,6 +1049,121 @@ const MechanicOrderDetails = () => {
             status={status}
             formatDateTime={formatDateTime}
           />
+
+          {/* Itemized Add-ons & Extra Faults (Step 5) */}
+          <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
+            <View className="flex-row items-center justify-between mb-3 pb-3 border-b border-gray-100">
+              <View className="flex-row items-center flex-1 pr-2">
+                <View className="w-10 h-10 bg-amber-50 rounded-xl items-center justify-center mr-3 border border-amber-200">
+                  <WrenchScrewdriverIcon size={20} color="#D97706" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-base font-NunitoExtraBold text-gray-900">
+                    Itemized Add-ons & Faults
+                  </Text>
+                  <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                    Customer-approved extra repairs & budget
+                  </Text>
+                </View>
+              </View>
+
+              {status === 'in_progress' && (
+                <TouchableOpacity
+                  onPress={() => setAddProblemResolutionModalVisible(true)}
+                  className="flex-row items-center bg-amber-600 px-3 py-1.5 rounded-xl shadow-xs"
+                >
+                  <PlusIcon size={14} color="#FFFFFF" />
+                  <Text className="text-xs font-NunitoBold text-white ml-1">
+                    Add Fault
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* List of Problem Resolutions */}
+            {problemResolutions && problemResolutions.length > 0 ? (
+              <View className="space-y-2.5">
+                {problemResolutions.map((res: any, idx: number) => {
+                  const isApproved = res.status === 'approved';
+                  const isPending = res.status === 'pending';
+                  const isRejected = res.status === 'rejected';
+
+                  return (
+                    <View
+                      key={res.id || idx}
+                      className="bg-gray-50/80 border border-gray-100 rounded-xl p-3"
+                    >
+                      <View className="flex-row items-start justify-between">
+                        <View className="flex-1 pr-2">
+                          <Text className="text-xs font-NunitoBold text-gray-900 leading-4">
+                            {res.description}
+                          </Text>
+                          {res.created_at ? (
+                            <Text className="text-[10px] font-NunitoRegular text-gray-400 mt-1">
+                              {formatDateTime(res.created_at)}
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        <View className="items-end">
+                          <Text className="text-sm font-NunitoExtraBold text-gray-900">
+                            +₦{parseFloat(String(res.additional_cost || 0)).toLocaleString()}
+                          </Text>
+                          <View
+                            className={`px-2 py-0.5 rounded-full mt-1 ${
+                              isApproved
+                                ? 'bg-emerald-100'
+                                : isPending
+                                ? 'bg-amber-100'
+                                : 'bg-red-100'
+                            }`}
+                          >
+                            <Text
+                              className={`text-[9px] font-NunitoBold uppercase ${
+                                isApproved
+                                  ? 'text-emerald-800'
+                                  : isPending
+                                  ? 'text-amber-800'
+                                  : 'text-red-800'
+                              }`}
+                            >
+                              {isApproved
+                                ? 'Approved'
+                                : isPending
+                                ? 'Awaiting Approval'
+                                : 'Declined'}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : status === 'in_progress' ? (
+              <View className="bg-amber-50/60 border border-dashed border-amber-200 rounded-xl p-3 items-center">
+                <Text className="text-xs font-NunitoBold text-amber-900 mb-0.5">
+                  No Extra Add-ons Yet
+                </Text>
+                <Text className="text-[11px] font-NunitoMedium text-amber-700 text-center leading-4 mb-2.5">
+                  Discovered additional faults or parts needed? Submit an add-on for customer approval to expand the allowed budget ceiling.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setAddProblemResolutionModalVisible(true)}
+                  className="flex-row items-center bg-white border border-amber-300 px-3.5 py-1.5 rounded-lg shadow-xs"
+                >
+                  <PlusIcon size={14} color="#D97706" />
+                  <Text className="text-xs font-NunitoBold text-amber-800 ml-1.5">
+                    Submit Itemized Add-on
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text className="text-xs font-NunitoMedium text-gray-400 italic">
+                No additional faults recorded for this repair.
+              </Text>
+            )}
+          </View>
 
           {/* Cost Information */}
           <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-200">
@@ -917,11 +1205,15 @@ const MechanicOrderDetails = () => {
               </View>
             </View>
 
-            <View className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3.5 mb-3">
+            <View className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3 mb-3">
               <Text className="text-[10px] font-NunitoBold text-emerald-800 uppercase tracking-wider">
-                Total Repair Value
+                {request.actual_cost ? 'Final Agreed Repair Value' : 'Total Repair Value'}
               </Text>
-              {request.estimated_cost ? (
+              {request.actual_cost ? (
+                <Text className="text-2xl font-NunitoExtraBold text-emerald-800 mt-1">
+                  ₦{parseFloat(request.actual_cost).toLocaleString()}
+                </Text>
+              ) : request.estimated_cost ? (
                 <Text className="text-2xl font-NunitoExtraBold text-emerald-800 mt-1">
                   ₦{parseFloat(request.estimated_cost).toLocaleString()}
                 </Text>
@@ -930,6 +1222,8 @@ const MechanicOrderDetails = () => {
                   Awaiting formal diagnostic estimate
                 </Text>
               )}
+
+
             </View>
 
             <View className="bg-gray-50/80 border border-gray-100 rounded-xl p-3">
@@ -949,6 +1243,28 @@ const MechanicOrderDetails = () => {
                   ? 'Customer is reviewing completed work. Wallet will be credited upon verification.'
                   : 'Settlement takes place immediately upon customer inspection & OTP completion.'}
               </Text>
+
+              {status === 'completed' && !request?.verify_completed_at && (
+                <TouchableOpacity
+                  onPress={handleMechanicVerifyPayment}
+                  disabled={isVerifyingPayment}
+                  activeOpacity={0.8}
+                  className={`mt-3 flex-row items-center justify-center bg-emerald-600 rounded-xl py-3 px-4 shadow-sm ${
+                    isVerifyingPayment ? 'opacity-60' : ''
+                  }`}
+                >
+                  {isVerifyingPayment ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <ShieldCheckIcon size={18} color="#FFFFFF" />
+                      <Text className="text-white font-NunitoExtraBold text-xs ml-2">
+                        Verify Customer Payment
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -986,6 +1302,9 @@ const MechanicOrderDetails = () => {
         declineRequestMutation={declineRequestMutation}
         updateStatusMutation={updateStatusMutation}
         cancelRequestMutation={cancelRequestMutation}
+        onOpenAddResolution={() => setAddProblemResolutionModalVisible(true)}
+        onVerifyPayment={handleMechanicVerifyPayment}
+        isVerifyingPayment={isVerifyingPayment}
       />
 
       {/* OTP Verification Modal */}
@@ -1010,12 +1329,25 @@ const MechanicOrderDetails = () => {
         isLoading={cancelRequestMutation.isPending}
       />
 
-      {/* Job Completion Form Modal */}
+      {/* Job Completion Form Modal (Step 5.4) */}
       <JobCompletionFormModal
         visible={completionFormVisible}
         onClose={() => setCompletionFormVisible(false)}
         onSubmit={handleFinalizeJob}
-        isLoading={isFinishingJob}
+        isLoading={isFinishingJob || completeRepairJobMutation.isPending}
+        currentEstimatedCost={request?.estimated_cost}
+        maxAllowedCost={request?.max_allowed_cost}
+        onOpenAddResolution={() => setAddProblemResolutionModalVisible(true)}
+      />
+
+      {/* Add Problem Resolution Modal (Step 5.1) */}
+      <AddProblemResolutionModal
+        visible={addProblemResolutionModalVisible}
+        onClose={() => setAddProblemResolutionModalVisible(false)}
+        onSubmit={handleAddProblemResolution}
+        isLoading={addProblemResolutionMutation.isPending}
+        currentEstimatedCost={request?.estimated_cost}
+        maxAllowedCost={request?.max_allowed_cost}
       />
 
       {/* Action Confirmation Modal */}
@@ -1032,6 +1364,7 @@ const MechanicOrderDetails = () => {
         visible={jobCompletedModalVisible}
         onClose={() => setJobCompletedModalVisible(false)}
         amount={
+          request?.actual_cost ||
           request?.estimated_cost ||
           request?.total_amount ||
           request?.final_cost ||

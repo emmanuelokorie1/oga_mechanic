@@ -57,7 +57,7 @@ export const TrackLiveMapHero: React.FC<TrackLiveMapHeroProps> = ({
         >
           {/* User/Destination Marker */}
           <Marker type="user" coordinate={{ latitude: serviceLat, longitude: serviceLng }}>
-            <View className="bg-primary-500 p-2.5 rounded-full border-2 border-white shadow-lg">
+            <View className="bg-primary-500 p-2 rounded-full border-2 border-white shadow-lg">
               <UserIcon size={18} color="#FFFFFF" />
             </View>
           </Marker>
@@ -65,7 +65,7 @@ export const TrackLiveMapHero: React.FC<TrackLiveMapHeroProps> = ({
           {/* Mechanic Marker */}
           {mechanicLocation && (
             <Marker type="van" coordinate={mechanicLocation}>
-              <View className="bg-gray-900 p-2.5 rounded-full border-2 border-white shadow-lg">
+              <View className="bg-gray-900 p-2 rounded-full border-2 border-white shadow-lg">
                 <TruckIcon size={18} color="#FFFFFF" />
               </View>
             </Marker>
@@ -108,7 +108,7 @@ export const TrackLiveMapHero: React.FC<TrackLiveMapHeroProps> = ({
 
       {/* Specialist Profile Card Docked under Map */}
       {order.mechanic_name && order.mechanic_name !== 'Unknown Mechanic' && (
-        <View className="mx-4 -mt-3 bg-white rounded-3xl p-4.5 border border-gray-100 shadow-md">
+        <View className="mx-4 -mt-3 bg-white rounded-3xl p-4 border border-gray-100 shadow-md">
           <View className="flex-row items-center justify-between">
             <TouchableOpacity
               className="flex-row items-center flex-1 pr-2"

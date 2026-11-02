@@ -90,6 +90,30 @@ export interface RepairPaymentResponse {
   reference?: string;
 }
 
+export interface ProblemResolution {
+  id: string;
+  description: string;
+  additional_cost: string | number;
+  status: 'pending' | 'approved' | 'rejected';
+  approved_at?: string | null;
+  rejected_at?: string | null;
+  created_at: string;
+}
+
+export interface ProblemResolutionsResponse {
+  requestTime?: string;
+  requestType?: string;
+  status?: boolean;
+  message?: string;
+  data: ProblemResolution[];
+}
+
+export interface RespondProblemResolutionResult {
+  resolution: ProblemResolution;
+  new_estimated_cost: string;
+  max_allowed_cost: string;
+}
+
 // In-flight promise map to deduplicate identical concurrent API calls
 const inFlightGetPromises = new Map<string, Promise<any>>();
 
@@ -109,8 +133,10 @@ const dedupeInFlight = (key: string, fetcher: () => Promise<any>): Promise<any> 
 export const mechanicAPI = {
   // Get service types
   getServiceTypes: async (): Promise<ServiceTypesResponse> => {
-    const response = await api.get(MECHANIC_ENDPOINTS.SERVICE_TYPES);
-    return response.data;
+    return dedupeInFlight('service-types', async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.SERVICE_TYPES);
+      return response.data;
+    });
   },
 
   // Find mechanics based on car details
@@ -121,16 +147,20 @@ export const mechanicAPI = {
 
   // Get mechanic profile
   getMechanicProfile: async (mechanicId: string): Promise<Mechanic> => {
-    const response = await api.get(SERVICE_ENDPOINTS.MECHANIC_PROFILE(mechanicId));
-    return response.data;
+    return dedupeInFlight(`mechanic-profile-${mechanicId}`, async () => {
+      const response = await api.get(SERVICE_ENDPOINTS.MECHANIC_PROFILE(mechanicId));
+      return response.data;
+    });
   },
 
   // Get mechanic details (new endpoint)
   getMechanicDetail: async (mechanicId: string): Promise<any> => {
-    console.log('🔧 Fetching mechanic detail for ID:', mechanicId);
-    const response = await api.get(SERVICE_ENDPOINTS.MECHANIC_DETAIL(mechanicId));
-    console.log('✅ Mechanic detail response:', response.data);
-    return response.data;
+    return dedupeInFlight(`mechanic-detail-${mechanicId}`, async () => {
+      console.log('🔧 Fetching mechanic detail for ID:', mechanicId);
+      const response = await api.get(SERVICE_ENDPOINTS.MECHANIC_DETAIL(mechanicId));
+      console.log('✅ Mechanic detail response:', response.data);
+      return response.data;
+    });
   },
 
   // Get nearby mechanics
@@ -143,8 +173,10 @@ export const mechanicAPI = {
 
   // Get all available mechanics
   getAvailableMechanics: async (): Promise<Mechanic[]> => {
-    const response = await api.get(SERVICE_ENDPOINTS.MECHANICS_AVAILABLE);
-    return response.data;
+    return dedupeInFlight('available-mechanics', async () => {
+      const response = await api.get(SERVICE_ENDPOINTS.MECHANICS_AVAILABLE);
+      return response.data;
+    });
   },
 
   // Book mechanic
@@ -160,8 +192,10 @@ export const mechanicAPI = {
 
   // Get mechanic reviews
   getMechanicReviews: async (mechanicId: string): Promise<any> => {
-    const response = await api.get(`/users/mechanics/${mechanicId}/reviews/`);
-    return response.data;
+    return dedupeInFlight(`mechanic-reviews-${mechanicId}`, async () => {
+      const response = await api.get(`/users/mechanics/${mechanicId}/reviews/`);
+      return response.data;
+    });
   },
 
   // Create mechanic review (POST /users/mechanics/{user_id}/reviews/)
@@ -368,11 +402,16 @@ export const mechanicAPI = {
     return response.data;
   },
 
-  // Verify repair completion (from user part) with optional payment info
+  // Verify repair completion (from user or mechanic part) with optional payment info
   verifyRepairCompletion: async (
     requestId: string,
     paymentData?: { payment_method?: 'online' | 'cash' | string; payment_reference?: string }
   ): Promise<any> => {
+    // If online payment, always use the dedicated verify-payment endpoint
+    if (paymentData?.payment_method === 'online' || paymentData?.payment_reference) {
+      return mechanicAPI.verifyRepairPayment(requestId, paymentData?.payment_reference);
+    }
+
     const payloadData: any = {
       status: 'verify_completed',
     };
@@ -458,14 +497,17 @@ export const mechanicAPI = {
   },
 
   getVehicleMakes: async (): Promise<any[]> => {
-    const response = await api.get(MECHANIC_ENDPOINTS.VEHICLE_MAKES);
-    return response.data;
+    return dedupeInFlight('vehicle-makes', async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.VEHICLE_MAKES);
+      return response.data;
+    });
   },
 
-  
   getSpecializations: async (): Promise<any[]> => {
-    const response = await api.get(MECHANIC_ENDPOINTS.SPECIALIZATIONS);
-    return response.data;
+    return dedupeInFlight('specializations', async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.SPECIALIZATIONS);
+      return response.data;
+    });
   },
 
   createVehicleExpertise: async (expertise: any[]): Promise<any> => {
@@ -475,5 +517,163 @@ export const mechanicAPI = {
     });
     return response.data;
   },
-};
 
+  // 5.1 & 5.2 Problem Resolves (Add-ons)
+  getProblemResolutions: async (repairId: string): Promise<ProblemResolution[]> => {
+    return dedupeInFlight(`problem-resolutions-${repairId}`, async () => {
+      const response = await api.get(MECHANIC_ENDPOINTS.PROBLEM_RESOLUTIONS(repairId));
+      const data = response.data?.data ?? response.data;
+      return Array.isArray(data) ? data : [];
+    });
+  },
+
+  addProblemResolution: async (
+    repairId: string,
+    data: { description: string; additional_cost: number }
+  ): Promise<any> => {
+    const response = await api.post(MECHANIC_ENDPOINTS.PROBLEM_RESOLUTIONS(repairId), {
+      data: {
+        description: data.description,
+        additional_cost: data.additional_cost,
+      },
+      requestType: 'inbound',
+    });
+
+    if (response.data?.status === false && response.data?.message) {
+      const error: any = new Error(
+        typeof response.data.message === 'string'
+          ? response.data.message
+          : 'Failed to add problem resolution'
+      );
+      error.response = { data: response.data };
+      throw error;
+    }
+
+    return response.data;
+  },
+
+  // 5.3 Customer respond to Problem Resolve (approve / reject)
+  respondToProblemResolution: async (
+    repairId: string,
+    resolveId: string,
+    action: 'approve' | 'reject'
+  ): Promise<any> => {
+    const response = await api.post(
+      MECHANIC_ENDPOINTS.RESPOND_PROBLEM_RESOLUTION(repairId, resolveId),
+      {
+        data: {
+          action,
+        },
+        requestType: 'inbound',
+      }
+    );
+
+    if (response.data?.status === false && response.data?.message) {
+      const error: any = new Error(
+        typeof response.data.message === 'string'
+          ? response.data.message
+          : 'Failed to respond to problem resolution'
+      );
+      error.response = { data: response.data };
+      throw error;
+    }
+
+    return response.data;
+  },
+
+  // 5.4 Mechanic completes job with final actual cost (+30% variance protection)
+  completeRepairRequest: async (
+    repairId: string,
+    actualCost: number
+  ): Promise<any> => {
+    const response = await api.patch(
+      `${MECHANIC_ENDPOINTS.REPAIR_REQUESTS}${repairId}/`,
+      {
+        data: {
+          actual_cost: actualCost,
+          status: 'completed',
+        },
+        requestType: 'inbound',
+      }
+    );
+
+    if (response.data?.status === false && response.data?.message) {
+      const error: any = new Error(
+        typeof response.data.message === 'string'
+          ? response.data.message
+          : 'Failed to complete repair request'
+      );
+      error.response = { data: response.data };
+      throw error;
+    }
+
+    return response.data;
+  },
+
+  // 6A.2 Customer or mechanic verifies online payment for a repair request
+  verifyRepairPayment: async (
+    repairId: string,
+    reference?: string
+  ): Promise<any> => {
+    const dedupeKey = `verify-payment-${repairId}-${reference || 'noref'}`;
+    return dedupeInFlight(dedupeKey, async () => {
+      const payload: any = {
+        requestType: 'inbound',
+      };
+      if (reference) {
+        payload.reference = reference;
+        payload.data = {
+          reference,
+        };
+      } else {
+        payload.data = {};
+      }
+
+      const response = await api.post(
+        MECHANIC_ENDPOINTS.VERIFY_PAYMENT(repairId),
+        payload
+      );
+
+      if (response.data?.status === false && response.data?.message) {
+        const error: any = new Error(
+          typeof response.data.message === 'string'
+            ? response.data.message
+            : 'Payment verification failed'
+        );
+        error.response = { data: response.data };
+        throw error;
+      }
+
+      return response.data;
+    });
+  },
+
+  // 7 Customer rates the mechanic for a repair request
+  rateRepairRequest: async (
+    repairId: string,
+    ratingData: { rating: number; comment: string }
+  ): Promise<any> => {
+    const response = await api.post(
+      MECHANIC_ENDPOINTS.RATE(repairId),
+      {
+        data: {
+          rating: ratingData.rating,
+          comment: ratingData.comment,
+        },
+        requestType: 'inbound',
+      }
+    );
+
+    if (response.data?.status === false && response.data?.message) {
+      const error: any = new Error(
+        typeof response.data.message === 'string'
+          ? response.data.message
+          : 'Failed to rate specialist'
+      );
+      error.response = { data: response.data };
+      throw error;
+    }
+
+    return response.data;
+  },
+};

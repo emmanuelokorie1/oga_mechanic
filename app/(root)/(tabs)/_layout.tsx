@@ -9,21 +9,16 @@ const Layout = () => {
   const token = useUserStore((state) => state.accessToken);
   const queryClient = useQueryClient();
 
-  // Fetch notifications when any tabs layout loads (works for all roles)
-  const { refetch: refetchNotifications } = useUnreadNotificationCount();
-
-  // Fetch primary profile to keep navbar and profile page in sync
-  const { refetch: refetchProfile } = usePrimaryUserProfile();
+  // Mount unread notifications and primary profile queries once so they are cached for all tabs
+  useUnreadNotificationCount({ enabled: !!token });
+  usePrimaryUserProfile(!!token);
 
   useEffect(() => {
-    // Only refetch and prefetch when authenticated
+    // Preload shop products and categories once in the background
     if (token) {
-      refetchNotifications();
-      refetchProfile();
-      // Preload shop products and categories immediately in background for all roles
       prefetchShopData(queryClient);
     }
-  }, [token, refetchNotifications, refetchProfile, queryClient]);
+  }, [token, queryClient]);
 
   return <Slot />;
 };

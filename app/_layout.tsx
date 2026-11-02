@@ -23,8 +23,13 @@ import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
 import GlobalNotificationBanner from "@/components/GlobalNotificationBanner";
 import CustomerArrivalCodeModal from "@/components/modals/CustomerArrivalCodeModal";
 import CustomerRepairCompletedModal from "@/components/modals/CustomerRepairCompletedModal";
+import CustomerAddonRequestedModal from "@/components/modals/CustomerAddonRequestedModal";
+import MechanicAddonDecisionModal from "@/components/modals/MechanicAddonDecisionModal";
+import MechanicPaymentReceivedModal from "@/components/modals/MechanicPaymentReceivedModal";
+import GlobalMechanicOrderBanner from "@/components/modals/GlobalMechanicOrderBanner";
 import { useArrivalCodeWatcher } from "@/hooks/useArrivalCodeWatcher";
 import { useRepairCompletedWatcher } from "@/hooks/useRepairCompletedWatcher";
+import { useMechanicPaymentWatcher } from "@/hooks/useMechanicPaymentWatcher";
 import RootErrorBoundary from "@/components/RootErrorBoundary";
 import { routes } from "@/constants/routes";
 import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
@@ -61,6 +66,9 @@ function AppContent() {
 
   // Watch for repair completion events across the customer interface
   useRepairCompletedWatcher();
+
+  // Watch for customer payment completion events across the mechanic interface
+  useMechanicPaymentWatcher();
 
   // ── Global Push Device Registration ───────────────────────────────────────
   // Registers device token with /users/notifications/devices/ across all roles (Users, Mechanics, Sellers)
@@ -165,6 +173,10 @@ function AppContent() {
           <GlobalNotificationBanner />
           <CustomerArrivalCodeModal />
           <CustomerRepairCompletedModal />
+          <CustomerAddonRequestedModal />
+          <MechanicAddonDecisionModal />
+          <MechanicPaymentReceivedModal />
+          <GlobalMechanicOrderBanner />
 
           {/* Dynamic Android Navigation Bar Spacer */}
           {Platform.OS === "android" && insets.bottom > 0 && (

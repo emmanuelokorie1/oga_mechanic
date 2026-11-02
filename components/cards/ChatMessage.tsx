@@ -32,7 +32,7 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item }) => (
       ) : (item.messageType === "file" || item.messageType === "document") && item.fileUrl ? (
         <TouchableOpacity 
           onPress={() => handleOpenFileUrl(item.fileUrl)}
-          className="flex-row items-center bg-black/10 p-2.5 rounded-xl mb-1"
+          className="flex-row items-center bg-black/10 p-2 rounded-xl mb-1"
         >
           <View className="w-8 h-8 bg-black/5 rounded-full items-center justify-center mr-2">
             <Text className="text-sm">📄</Text>

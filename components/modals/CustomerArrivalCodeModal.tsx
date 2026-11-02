@@ -12,18 +12,23 @@ import {
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { router, usePathname } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useArrivalCodeStore } from '@/stores/arrivalCodeStore';
 import { mechanicAPI } from '@/lib/api/mechanic';
 import { playGeneralNotificationSound } from '@/utils/sound';
+import { useActiveRoleProfile } from '@/hooks/useUserProfile';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const CustomerArrivalCodeModal: React.FC = () => {
   const queryClient = useQueryClient();
+  const pathname = usePathname();
+  const { isMechanic, isMerchant, isVehicleRental } = useActiveRoleProfile();
+  const isCustomer = !isMechanic && !isMerchant && !isVehicleRental;
+
   const {
     isVisible,
     isVerified,
@@ -96,6 +101,33 @@ export const CustomerArrivalCodeModal: React.FC = () => {
   }, [isVisible]);
 
 
+  // Active live watcher: Polls repair detail every 2 seconds while modal is awaiting OTP verification
+  const isAwaitingVerification = isVisible && !isVerified && !!orderId;
+
+  const { data: activeOrderDetail } = useQuery({
+    queryKey: ['repair-request', String(orderId)],
+    queryFn: () => mechanicAPI.getRepairRequestDetail(String(orderId)),
+    enabled: isAwaitingVerification,
+    refetchInterval: isAwaitingVerification ? 2000 : false,
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    if (!isVisible || isVerified || !activeOrderDetail) return;
+    const detail = (activeOrderDetail as any)?.data || activeOrderDetail;
+    const status = (detail?.status || '').toLowerCase();
+    const isOtpVerified = !!detail?.is_otp_verified;
+    if (
+      isOtpVerified ||
+      status === 'in_progress' ||
+      status === 'completed' ||
+      status === 'verify_completed' ||
+      status === 'inspecting'
+    ) {
+      useArrivalCodeStore.getState().markVerified(orderId || undefined);
+    }
+  }, [activeOrderDetail, isVisible, isVerified, orderId]);
+
   // Auto-dismiss when verified
   useEffect(() => {
     if (isVerified) {
@@ -121,6 +153,13 @@ export const CustomerArrivalCodeModal: React.FC = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}
 
+    const curOrderId = orderId;
+    if (curOrderId) {
+      dismissOrder(curOrderId);
+    } else {
+      hideArrivalModal();
+    }
+
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 0,
@@ -132,13 +171,7 @@ export const CustomerArrivalCodeModal: React.FC = () => {
         duration: 180,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      if (orderId) {
-        dismissOrder(orderId);
-      } else {
-        hideArrivalModal();
-      }
-    });
+    ]).start();
   };
 
   const handleCopyCode = async () => {
@@ -167,7 +200,8 @@ export const CustomerArrivalCodeModal: React.FC = () => {
     } as any);
   };
 
-  if (!isVisible || !otpCode) return null;
+  const isOrderAlreadyVerified = !!(orderId && useArrivalCodeStore.getState().verifiedOrderIds.includes(String(orderId)));
+  if (!isVisible || !otpCode || isMechanic || !isCustomer || pathname?.includes('(mechanic)') || (isOrderAlreadyVerified && !isVerified)) return null;
 
   // Format 6 digits
   const cleanCode = String(otpCode).padStart(6, '0').slice(0, 6);
@@ -178,7 +212,7 @@ export const CustomerArrivalCodeModal: React.FC = () => {
     <Modal
       transparent
       visible={isVisible}
-      animationType="none"
+      animationType="fade"
       onRequestClose={handleDismiss}
       statusBarTranslucent
     >

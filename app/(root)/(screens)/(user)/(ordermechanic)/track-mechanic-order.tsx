@@ -19,6 +19,9 @@ import {
   useRepairRequestDetail,
   useCancelRepairRequest,
   useInitiateRepairPayment,
+  useProblemResolutions,
+  useRespondProblemResolution,
+  useRateRepairRequest,
 } from '@/hooks/useRepairRequests';
 import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { useServiceTypes } from '@/hooks/useServiceTypes';
@@ -37,6 +40,7 @@ import {
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
 import { useCustomAlert } from '@/hooks/useCustomAlert';
 import CustomAlert from '@/components/CustomAlert';
+import { useRepairCompletionStore } from '@/stores/repairCompletionStore';
 
 // Modular Subcomponents
 import {
@@ -50,6 +54,7 @@ import {
   TrackInvoiceCard,
   TrackReviewCard,
   TrackBookingDetailsCard,
+  CustomerProblemResolutionsCard,
 } from '@/components/trackMechanicMetrics';
 
 const openInMaps = async (address: string) => {
@@ -116,6 +121,7 @@ const TrackMechanicOrder = () => {
   // Repair Request mutations
   const cancelRequestMutation = useCancelRepairRequest();
   const initiatePaymentMutation = useInitiateRepairPayment();
+  const rateRepairMutation = useRateRepairRequest();
 
   const insets = useSafeAreaInsets();
 
@@ -138,6 +144,23 @@ const TrackMechanicOrder = () => {
     error: errorData,
     refetch,
   } = useRepairRequestDetail(orderId);
+
+  // Query Problem Resolutions (itemized add-ons) - only eligible once mechanic is assigned/working
+  const currentOrderStatus = (orderData?.data?.status || '').toLowerCase();
+  const isResolutionsEligible =
+    !!orderId &&
+    !!orderData?.data &&
+    currentOrderStatus !== 'pending' &&
+    currentOrderStatus !== 'cancelled' &&
+    currentOrderStatus !== 'declined';
+
+  const {
+    data: problemResolutions = [],
+    refetch: refetchProblemResolutions,
+  } = useProblemResolutions(orderId, isResolutionsEligible);
+
+  const respondProblemResolutionMutation = useRespondProblemResolution();
+  const [activeRespondingResolutionId, setActiveRespondingResolutionId] = useState<string | null>(null);
 
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
@@ -379,7 +402,10 @@ const TrackMechanicOrder = () => {
     const makeId = request.vehicle_make;
     const modelId = request.vehicle_model;
     const makeName = getMakeName(makeId);
-    const modelName = getModelName(makeId, modelId);
+    let modelName = getModelName(makeId, modelId);
+    if (makeName && modelName && modelName.toLowerCase().startsWith(makeName.toLowerCase())) {
+      modelName = modelName.slice(makeName.length).trim();
+    }
 
     const mechanicId =
       request.mechanic?.user?.id?.toString() ||
@@ -448,13 +474,28 @@ const TrackMechanicOrder = () => {
     verify_completed_at: order.verify_completed_at,
   });
 
+  const rawPaymentStatus = (
+    order.payment_status ||
+    orderData?.data?.payment_status ||
+    orderData?.data?.order?.payment_status ||
+    ''
+  ).toString().toLowerCase();
+
+  const isPaid =
+    rawPaymentStatus === 'paid' ||
+    rawPaymentStatus === 'success' ||
+    rawPaymentStatus === 'successful';
+
   const isAwaitingPayment =
     currentStatus === 'completed' &&
+    !isPaid &&
     !order.verify_completed_at &&
     !orderData?.data?.verify_completed_at;
+
   const isOrderVerified =
     currentStatus === 'verified' ||
     currentStatus === 'verify_completed' ||
+    isPaid ||
     !!order.verify_completed_at ||
     !!orderData?.data?.verify_completed_at;
 
@@ -463,13 +504,14 @@ const TrackMechanicOrder = () => {
     if (
       currentStatus === 'completed' &&
       previousStatusRef.current !== 'completed' &&
+      !isPaid &&
       !order.verify_completed_at &&
       !orderData?.data?.verify_completed_at
     ) {
       setShowPaymentModal(true);
     }
     previousStatusRef.current = currentStatus;
-  }, [currentStatus, order.verify_completed_at, orderData?.data?.verify_completed_at]);
+  }, [currentStatus, isPaid, order.verify_completed_at, orderData?.data?.verify_completed_at]);
 
   useEffect(() => {
     if (params?.openPayment === 'true' && isAwaitingPayment) {
@@ -479,12 +521,48 @@ const TrackMechanicOrder = () => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), refetchProblemResolutions()]);
     setRefreshing(false);
   };
 
+  const handleRespondProblemResolution = async (resolveId: string, action: 'approve' | 'reject') => {
+    if (!orderId) return;
+    setActiveRespondingResolutionId(resolveId);
+    try {
+      const res = await respondProblemResolutionMutation.mutateAsync({
+        repairId: orderId,
+        resolveId,
+        action,
+      });
+      showSuccess(
+        action === 'approve' ? 'Add-on Approved' : 'Add-on Declined',
+        res?.message ||
+          (action === 'approve'
+            ? 'Problem resolution approved. Estimated budget updated.'
+            : 'You declined the additional repair work.')
+      );
+    } catch (err: any) {
+      showError('Error', getApiErrorMessage(err) || 'Failed to update problem resolution');
+    } finally {
+      setActiveRespondingResolutionId(null);
+    }
+  };
+
   const handleCancel = () => {
-    if (currentStatus === 'in_transit' || currentStatus === 'arrived') {
+    if (currentStatus === 'in_progress') {
+      Alert.alert(
+        'Repair In Progress',
+        'Your specialist is actively working on your vehicle with your verified code. Cancelling now will terminate all ongoing work and may incur diagnostic or labor fees.\n\nAre you sure you want to abort this repair?',
+        [
+          { text: 'Continue Repair', style: 'cancel' },
+          {
+            text: 'Yes, Abort Repair',
+            style: 'destructive',
+            onPress: () => setShowCancelModal(true),
+          },
+        ]
+      );
+    } else if (currentStatus === 'in_transit' || currentStatus === 'arrived') {
       Alert.alert(
         'Specialist is on the way!',
         'The specialist is already en route to your location. Are you sure you want to cancel this booking?',
@@ -590,6 +668,11 @@ const TrackMechanicOrder = () => {
         return;
       }
 
+      useRepairCompletionStore.getState().hideCompletionModal();
+      if (orderId) {
+        useRepairCompletionStore.getState().dismissOrder(orderId);
+      }
+
       router.push({
         pathname: '/(root)/(screens)/(user)/payment',
         params: {
@@ -631,23 +714,70 @@ const TrackMechanicOrder = () => {
     });
   }, [reviewsList, currentUserId, currentUserEmail]);
 
+  // Auto-present Rate Mechanic modal when order is verified/paid and customer has not yet reviewed (Step 8)
+  const hasAutoPromptedReviewRef = useRef(false);
+  useEffect(() => {
+    if (
+      isOrderVerified &&
+      !userReview &&
+      !hasAutoPromptedReviewRef.current
+    ) {
+      hasAutoPromptedReviewRef.current = true;
+      const timer = setTimeout(() => {
+        setShowReviewModal(true);
+      }, 700);
+      return () => clearTimeout(timer);
+    }
+  }, [isOrderVerified, userReview]);
+
+  // Open review modal immediately if redirected from payment with openReview=true
+  useEffect(() => {
+    if (params?.openReview === 'true' && !userReview) {
+      const timer = setTimeout(() => {
+        setShowReviewModal(true);
+      }, 450);
+      return () => clearTimeout(timer);
+    }
+  }, [params?.openReview, userReview]);
+
   const handleReviewSubmit = async (rating: number, comment: string) => {
     const targetMechanicId = mechanicTargetId || order.mechanic_id;
 
-    if (!targetMechanicId) {
-      showError('Error', 'Mechanic information not available.');
-      return;
-    }
-
     try {
-      if (userReview) {
+      if (userReview && targetMechanicId) {
         await updateReviewMutation.mutateAsync({
           mechanicId: targetMechanicId,
           reviewId: userReview.id,
           payload: { rating, comment },
         });
         showSuccess('Review Updated', 'Your review has been updated successfully!');
-      } else {
+      } else if (orderId) {
+        // Step 7: Rate the repair request directly
+        try {
+          await rateRepairMutation.mutateAsync({
+            repairId: orderId,
+            rating,
+            comment,
+          });
+        } catch (rateErr) {
+          if (targetMechanicId) {
+            await createReviewMutation.mutateAsync({
+              mechanicId: targetMechanicId,
+              payload: {
+                data: {
+                  mechanic_id: targetMechanicId,
+                  rating,
+                  comment,
+                },
+                requestType: 'inbound',
+              },
+            });
+          } else {
+            throw rateErr;
+          }
+        }
+        showSuccess('Review Submitted', 'Thank you for rating your specialist!');
+      } else if (targetMechanicId) {
         await createReviewMutation.mutateAsync({
           mechanicId: targetMechanicId,
           payload: {
@@ -660,9 +790,13 @@ const TrackMechanicOrder = () => {
           },
         });
         showSuccess('Review Submitted', 'Thank you for rating your specialist!');
+      } else {
+        showError('Error', 'Unable to submit review. Request details missing.');
+        return;
       }
       setShowReviewModal(false);
       refetchReviews();
+      refetch();
     } catch (error: any) {
       showError('Error', getApiErrorMessage(error) || 'Failed to submit review. Please try again.');
       throw error;
@@ -963,9 +1097,9 @@ const TrackMechanicOrder = () => {
         className="flex-1"
         contentContainerStyle={{
           paddingBottom: isAwaitingPayment
-            ? 160
+            ? 180
             : (canEdit || canCancel)
-            ? (Platform.OS === 'ios' ? 125 : 110)
+            ? Math.max(insets.bottom, 16) + 110
             : Math.max(insets.bottom, 24) + 24,
         }}
         refreshControl={
@@ -1036,7 +1170,7 @@ const TrackMechanicOrder = () => {
             isStartingChat={isStartingChat}
           />
         ) : isOrderVerified || currentStatus === 'completed' ? (
-          <View className="mx-4 mt-4 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 rounded-3xl p-5 border border-emerald-200 shadow-xs mb-3">
+          <View className="mx-4 mt-4 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 rounded-2xl p-5 border border-emerald-200 shadow-xs mb-3">
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center flex-1">
                 <View className="w-12 h-12 rounded-2xl bg-emerald-100 items-center justify-center mr-3 border border-emerald-200">
@@ -1073,6 +1207,16 @@ const TrackMechanicOrder = () => {
           />
         )}
 
+        {/* Itemized Problem Resolutions & Add-on Approvals (Step 5.2 & 5.3) */}
+        <CustomerProblemResolutionsCard
+          resolutions={problemResolutions}
+          onRespond={handleRespondProblemResolution}
+          isResponding={respondProblemResolutionMutation.isPending}
+          activeRespondingId={activeRespondingResolutionId}
+          currentEstimate={order.estimated_cost}
+          maxAllowedCost={orderData?.data?.max_allowed_cost}
+        />
+
         {/* Milestone Stepper */}
         <TrackMilestoneStepper
           activeMilestone={activeMilestone}
@@ -1094,7 +1238,7 @@ const TrackMechanicOrder = () => {
 
         {/* Paid Receipt Summary */}
         {isOrderVerified && (
-          <View className="mx-4 mt-4 bg-emerald-50/80 rounded-3xl p-4.5 border border-emerald-200 flex-row items-center justify-between shadow-2xs">
+          <View className="mx-4 mt-4 bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 flex-row items-center justify-between shadow-2xs">
             <View className="flex-row items-center flex-1 pr-3">
               <View className="w-10 h-10 rounded-2xl bg-emerald-100 items-center justify-center mr-3 border border-emerald-200">
                 <CheckCircleIconSolid size={22} color="#059669" />
@@ -1115,7 +1259,7 @@ const TrackMechanicOrder = () => {
         )}
 
         {/* Review Section */}
-        {isOrderVerified && (order.mechanic_id || mechanicTargetId) && (
+        {isOrderVerified && (order.mechanic_id || mechanicTargetId || orderId) && (
           <TrackReviewCard
             userReview={userReview}
             order={order}
@@ -1147,7 +1291,7 @@ const TrackMechanicOrder = () => {
             left: 0,
             right: 0,
             alignItems: 'center',
-            paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 24) : 20,
+            paddingBottom: Math.max(insets.bottom, 16) + 10,
           }}
           pointerEvents="box-none"
           className="z-30"
@@ -1159,7 +1303,7 @@ const TrackMechanicOrder = () => {
               left: 0,
               right: 0,
               bottom: 0,
-              height: Platform.OS === 'ios' ? 100 : 85,
+              height: Math.max(insets.bottom, 16) + 85,
               overflow: 'hidden',
             }}
             pointerEvents="none"
@@ -1208,9 +1352,10 @@ const TrackMechanicOrder = () => {
               {canCancel && (
                 <View className="flex-1">
                   <CustomButton
-                    title="Cancel Request"
+                    title={currentStatus === 'in_progress' ? 'Abort / Cancel Repair' : 'Cancel Request'}
                     onPress={handleCancel}
-                    bgVariant="danger"
+                    bgVariant={currentStatus === 'in_progress' ? 'outline' : 'danger'}
+                    textVariant={currentStatus === 'in_progress' ? 'danger' : 'default'}
                     className="py-3"
                     disabled={cancelRequestMutation.isPending}
                     loading={cancelRequestMutation.isPending}
