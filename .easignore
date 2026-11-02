@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Native build caches & intermediates
+android/build/
+android/app/build/
+android/.gradle/
+android/app/.cxx/
+android/local.properties
+ios/build/
+ios/Pods/
+ios/.xcode/
+
+# Expo caches
+.expo/
+dist/
+web-build/
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS
+.DS_Store
