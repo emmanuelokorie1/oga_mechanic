@@ -41,6 +41,7 @@ import {
   PhoneIcon,
   ChatBubbleLeftRightIcon,
   CheckCircleIcon,
+  ShieldCheckIcon,
 } from "react-native-heroicons/outline";
 import { StarIcon, HeartIcon as HeartIconSolid, CheckCircleIcon as CheckCircleIconSolid } from "react-native-heroicons/solid";
 
@@ -52,6 +53,8 @@ import { showToast } from "@/utils/toastUtils";
 import { getApiErrorMessage } from "@/utils/errorMessages";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import ContactSelectionModal from "@/components/modals/ContactSelectionModal";
+import VINSearchModal from "@/components/modals/VINSearchModal";
+import VINCheckCard from "@/components/VINCheckCard";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -93,6 +96,7 @@ const ProductDetail = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showFavoriteSuccess, setShowFavoriteSuccess] = useState(false);
   const [isContactModalVisible, setIsContactModalVisible] = useState(false);
+  const [isVinModalVisible, setIsVinModalVisible] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [imageErrors, setImageErrors] = useState<Set<number>>(new Set());
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -612,6 +616,19 @@ const ProductDetail = () => {
             </View>
           </View>
 
+          {/* VIN History & Verification Card (Vehicles only) */}
+          {!isSparePart && (
+            <VINCheckCard
+              vin={
+                product.vin ||
+                (product as any).vehicle_vin ||
+                (product as any).chassis_number
+              }
+              onPress={() => setIsVinModalVisible(true)}
+              className="mb-6"
+            />
+          )}
+
           {/* Specifications / Part Information Grid */}
           <View className="mb-6">
             <View className="flex-row items-center justify-between mb-4 px-1">
@@ -932,6 +949,20 @@ const ProductDetail = () => {
         onWhatsAppCall={performWhatsAppCall}
         phoneNumber={merchantProfileData?.data?.merchant_profile?.user?.phone_number ?? product?.contact_info?.phone ?? "N/A"}
         storeName={merchantProfileData?.data?.merchant_profile?.store_name ?? undefined}
+      />
+
+      {/* VIN History & Check Modal */}
+      <VINSearchModal
+        isVisible={isVinModalVisible}
+        onClose={() => setIsVinModalVisible(false)}
+        initialVin={
+          (
+            product?.vin ||
+            (product as any)?.vehicle_vin ||
+            (product as any)?.chassis_number ||
+            ""
+          ).trim() || undefined
+        }
       />
     </SafeAreaView>
   );

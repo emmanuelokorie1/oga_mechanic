@@ -39,6 +39,8 @@ import { CheckIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import SuccessModal from "@/components/modals/SuccessModal";
 import DeleteCarModal from "@/components/modals/DeleteCarModal";
+import VINSearchModal from "@/components/modals/VINSearchModal";
+import VINCheckCard from "@/components/VINCheckCard";
 
 function formatApiDate(iso?: string | null): string | null {
   if (!iso || typeof iso !== "string") return null;
@@ -108,6 +110,7 @@ const CarDetail = () => {
   const queryClient = useQueryClient();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [isVinModalVisible, setIsVinModalVisible] = useState(false);
   const [successConfig, setSuccessConfig] = useState({
     title: "",
     message: "",
@@ -574,21 +577,15 @@ const CarDetail = () => {
               </Text>
             </View>
 
-            <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
-              <View className="flex-row items-center">
-                <View className="w-8 h-8 bg-orange-100 rounded-lg mr-3 items-center justify-center">
-                  <Text className="text-orange-600 text-xs font-NunitoBold">
-                    🔍
-                  </Text>
-                </View>
-                <Text className="text-gray-700 font-NunitoMedium">VIN</Text>
-              </View>
-              <Text
-                className="text-gray-900 font-NunitoBold text-sm text-right flex-1 ml-2"
-                numberOfLines={2}
-              >
-                {carData.vin}
-              </Text>
+            <View className="py-3 border-b border-gray-100">
+              <VINCheckCard
+                vin={carData.vin}
+                badgeText="VEHICLE HEALTH & RECALLS"
+                title="Check Recalls & Repair History"
+                actionLabel="Check"
+                onPress={() => setIsVinModalVisible(true)}
+                className="mb-0"
+              />
             </View>
 
             {carData.createdAtLabel ? (
@@ -1036,6 +1033,13 @@ const CarDetail = () => {
         onClose={handleSuccessClose}
         title={successConfig.title}
         message={successConfig.message}
+      />
+
+      {/* VIN History & Recalls Modal */}
+      <VINSearchModal
+        isVisible={isVinModalVisible}
+        onClose={() => setIsVinModalVisible(false)}
+        initialVin={carData.vin && carData.vin !== "N/A" ? carData.vin : undefined}
       />
     </SafeAreaView>
   );

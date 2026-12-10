@@ -10,6 +10,8 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, router } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import ContactSelectionModal from '@/components/modals/ContactSelectionModal';
+import VINSearchModal from '@/components/modals/VINSearchModal';
+import VINCheckCard from '@/components/VINCheckCard';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedErrorCard from '@/components/AnimatedErrorCard';
 import CustomAlert from '@/components/CustomAlert';
@@ -65,6 +67,7 @@ const MechanicOrderDetails = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [isContactModalVisible, setIsContactModalVisible] = useState(false);
+  const [isVinModalVisible, setIsVinModalVisible] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [selectedCancelReason, setSelectedCancelReason] = useState('');
   const [actionModalVisible, setActionModalVisible] = useState(false);
@@ -870,6 +873,17 @@ const MechanicOrderDetails = () => {
             modelName={modelName}
           />
 
+          {/* Mechanic VIN Diagnostic & Recall Check */}
+          <VINCheckCard
+            vin={request?.vehicle_vin || request?.user_vehicle?.vin}
+            badgeText="DIAGNOSTIC INTELLIGENCE"
+            title="VIN Specs, Recalls & Common Faults"
+            subtitle="Scan or enter VIN to check engine specs & known issues"
+            actionLabel={request?.vehicle_vin || request?.user_vehicle?.vin ? "Inspect" : "Search"}
+            onPress={() => setIsVinModalVisible(true)}
+            className="mb-4"
+          />
+
           {/* Customer Arrival Verification */}
           {(status === 'accepted' || status === 'in_transit' || status === 'arrived') && (
             <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
@@ -1389,6 +1403,12 @@ const MechanicOrderDetails = () => {
         onWhatsAppCall={performWhatsAppCall}
         phoneNumber={customer?.phone_number || 'N/A'}
         storeName={customer?.first_name ? `${customer.first_name} ${customer.last_name || ''}`.trim() : 'Customer'}
+      />
+
+      <VINSearchModal
+        isVisible={isVinModalVisible}
+        onClose={() => setIsVinModalVisible(false)}
+        initialVin={request?.vehicle_vin || request?.user_vehicle?.vin}
       />
     </SafeAreaView>
   );

@@ -26,6 +26,7 @@ export const ENV_CONFIG = {
   STRIPE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
   MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '',
   MAPBOX_PLACES_ENDPOINT: process.env.EXPO_PUBLIC_MAPBOX_PLACES_ENDPOINT || 'https://api.mapbox.com/geocoding/v5/mapbox.places',
+  VEHICLE_DATABASES_API_KEY: process.env.EXPO_PUBLIC_VEHICLE_DATABASES_API_KEY || '',
   
   // WebSocket Configuration
   WEBSOCKET_URL: process.env.EXPO_PUBLIC_WEBSOCKET_URL || 'wss://api.ogamechanic.org/ws',

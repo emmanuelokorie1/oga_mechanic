@@ -33,6 +33,7 @@ import { icons, images } from "@/constants";
 import { useQuery } from "@tanstack/react-query";
 import { supportAPI } from "@/lib/api/support";
 import { format } from "date-fns";
+import { formatMessagePreview } from "@/utils/chatUtils";
 
 const { width } = Dimensions.get("window");
 
@@ -150,7 +151,7 @@ const TicketCard = ({ chat, onPress }: any) => {
   const statusBg = chat.status === 'open' ? '#ecfdf5' : chat.status === 'in_progress' ? '#fffbeb' : '#f8fafc';
 
   // Last message preview logic
-  const lastMsg = chat.last_message?.content || "No messages yet";
+  const lastMsg = formatMessagePreview(chat.last_message);
   const unreadCount = chat.unread_count || 0;
 
   return (

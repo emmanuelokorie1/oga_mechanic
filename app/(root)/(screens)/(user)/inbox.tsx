@@ -8,6 +8,7 @@ import { router, useFocusEffect } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import { ChatBubbleLeftRightIcon, UserIcon, MagnifyingGlassIcon } from 'react-native-heroicons/outline';
 import { format } from 'date-fns';
+import { formatMessagePreview } from '@/utils/chatUtils';
 
 const InboxScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
@@ -109,7 +110,7 @@ const InboxScreen = () => {
               className={`text-sm flex-1 mr-2 ${unreadCount > 0 ? 'font-NunitoBold text-gray-900' : 'font-NunitoMedium text-gray-500'}`}
               numberOfLines={1}
             >
-              {lastMessage?.content || "Start a conversation..."}
+              {lastMessage ? formatMessagePreview(lastMessage) : "Start a conversation..."}
             </Text>
             
             {unreadCount > 0 && (

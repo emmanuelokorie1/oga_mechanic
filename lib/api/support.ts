@@ -58,12 +58,17 @@ export const supportAPI = {
    * Sends a message within a support conversation.
    */
   sendMessage: async (id: string, content: string, messageType: string = 'text', fileUrl?: string): Promise<any> => {
+    // If messageType is image and content is empty, use the image URL as content
+    const resolvedContent = (!content || !content.trim()) && fileUrl ? fileUrl : content;
+
     const payload: any = {
-      content,
+      content: resolvedContent,
       message_type: messageType,
     };
     if (fileUrl) {
       payload.file_url = fileUrl;
+      payload.file_attachment_url = fileUrl;
+      payload.file_attachment = fileUrl;
     }
     const response = await api.post(`${SERVICE_ENDPOINTS.SUPPORT_CONVERSATIONS}${id}/messages/`, payload);
     return response.data;

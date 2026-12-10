@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, useLocalSearchParams } from "expo-router";
 import ChatScreen from "@/components/templates/ChatScreen";
 import { images } from "@/constants";
-import { Message } from "@/utils/chatUtils";
+import { Message, parseMessageMedia } from "@/utils/chatUtils";
 import { useChatWebSocket } from "@/hooks/useChatWebSocket";
 import { useUserStore } from "@/stores/userStore";
 import { routes } from "@/constants/routes";
@@ -80,24 +80,32 @@ const ChatSpecialist = () => {
 
   const messages: Message[] = useMemo(() => {
     const mapped = wsMessages
-      .filter((m: any) => {
-        // Drop any message that has no displayable text and no file
-        const textContent = m.content || m.message || "";
+      .map((m: any, index: number) => {
+        const media = parseMessageMedia(m);
+        const textContent = media.text;
         const hasText = typeof textContent === 'string' && textContent.trim().length > 0;
-        const hasFile = !!m.file_url || !!m.fileUrl;
-        return hasText || hasFile;
+        const hasFile = !!media.fileUrl;
+
+        // Drop messages that have neither text nor an attachment
+        if (!hasText && !hasFile) return null;
+
+        const formattedMsg: Message = {
+          id: m.id || `msg-${index}`,
+          text: media.text,
+          isSent: m.sender === "me" || m.isSent === true,
+          timestamp: m.created_at || m.timestamp
+            ? new Date(m.created_at || m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : "",
+          status: (m.sender === "me" || m.isSent === true
+            ? (m.is_read ? 'read' : (m.status || 'sent')) 
+            : 'read') as Message['status'],
+          messageType: media.messageType,
+          fileUrl: media.fileUrl,
+          is_read: m.is_read,
+        };
+        return formattedMsg;
       })
-      .map((m, index) => ({
-        id: m.id || `msg-${index}`,
-        text: (typeof m.content === 'string' ? m.content : '') || (typeof m.message === 'string' ? m.message : '') || "",
-        isSent: m.sender === "me",
-        timestamp: m.created_at
-          ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          : "",
-        status: (m.sender === "me" 
-          ? (m.is_read ? 'read' : 'sent') 
-          : 'read') as 'read' | 'sent' | 'sending' | 'delivered',
-      }));
+      .filter((m): m is Message => m !== null);
 
     // Deduplicate by ID and content to guarantee no duplicates render
     const uniqueMessages: Message[] = [];
@@ -177,10 +185,17 @@ const ChatSpecialist = () => {
       };
 
       const response = await supportAPI.uploadFile(fileObj);
+      const uploadedUrl =
+        response.data?.file_url ||
+        response.data?.url ||
+        response.data?.file_attachment_url ||
+        response.data?.file_attachment ||
+        response.file_url;
       
-      if (response.status && response.data?.file_url) {
-        console.log("✅ [Chat Attachment] Upload successful:", response.data.file_url);
-        sendMessage(`Attachment: ${file.name}`, messageType, response.data.file_url);
+      if (response.status && uploadedUrl) {
+        console.log("✅ [Chat Attachment] Upload successful:", uploadedUrl);
+        // If image, pass uploadedUrl as content so backend image flow receives it directly
+        sendMessage(isImage ? uploadedUrl : `Attachment: ${file.name}`, messageType, uploadedUrl);
       } else {
         alert("Upload failed. " + (response.message || "Unknown error"));
       }

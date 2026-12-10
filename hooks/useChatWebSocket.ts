@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import useWebSocket, { WebSocketMessage } from './useWebSocket';
 import { supportAPI } from '@/lib/api/support';
+import { parseMessageMedia } from '@/utils/chatUtils';
 
 /**
  * Specialized WebSocket hook for the Specialist Chat system.
@@ -70,17 +71,19 @@ export const useChatWebSocket = (roomId: string, enabled: boolean = true) => {
           isStaff = !!m.sender_is_staff;
         }
 
+        const media = parseMessageMedia(m);
+
         return {
           ...m,
-          text: m.content || m.message || "", 
+          text: media.text, 
           sender: isStaff ? 'staff' : 'me',
           isSent: !isStaff,
           status: 'sent',
           is_read: m.is_read || false,
           timestamp: m.created_at || new Date().toISOString(),
           type: 'chat_message',
-          messageType: m.message_type || 'text',
-          fileUrl: m.file_url || undefined,
+          messageType: media.messageType,
+          fileUrl: media.fileUrl,
         };
       });
 
@@ -148,17 +151,22 @@ export const useChatWebSocket = (roomId: string, enabled: boolean = true) => {
           isStaff = !!msgData.sender_is_staff;
         }
 
+        const media = parseMessageMedia({
+          ...msgData,
+          content: msgData.content || msgData.message || textContent,
+        });
+
         const mappedMessage = {
           ...msgData,
           id: msgData.id || Date.now().toString(),
           timestamp: msgData.created_at || new Date().toISOString(),
-          text: textContent,
+          text: media.text,
           sender: isStaff ? 'staff' : 'me',
           isSent: !isStaff,
           status: 'sent',
           is_read: msgData.is_read || false,
-          messageType: msgData.message_type || 'text',
-          fileUrl: msgData.file_url || undefined,
+          messageType: media.messageType,
+          fileUrl: media.fileUrl,
         };
 
         // 3. Optimistic Content Check (for user's own echoes)
@@ -243,16 +251,23 @@ export const useChatWebSocket = (roomId: string, enabled: boolean = true) => {
     const timestamp = new Date().toISOString();
     const localId = `local-${Date.now()}`;
     
+    const media = parseMessageMedia({
+      content,
+      message_type: messageType,
+      file_url: fileUrl,
+      fileUrl,
+    });
+    
     // 1. Optimistic Update: Add to UI immediately
     const localMessage = {
       type: 'chat_message',
       content,
-      text: content,
+      text: media.text,
       message: content,
-      message_type: messageType,
-      file_url: fileUrl,
-      messageType,
-      fileUrl,
+      message_type: media.messageType,
+      file_url: media.fileUrl,
+      messageType: media.messageType,
+      fileUrl: media.fileUrl,
       sender: 'me',
       isSent: true,
       created_at: timestamp,
