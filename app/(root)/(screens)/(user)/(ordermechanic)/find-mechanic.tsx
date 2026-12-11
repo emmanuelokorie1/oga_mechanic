@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CustomButton from '@/components/CustomButton';
@@ -8,7 +8,7 @@ import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { useServiceTypes } from '@/hooks/useServiceTypes';
 import { getErrorMessage, getApiErrorMessage } from '@/utils/errorMessages';
 import { Alert } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { decodeVINWithImage } from '@/utils/vinDecoder';
 import { routes } from '@/constants/routes';
 import { LAYOUT } from '@/constants/units';
@@ -30,6 +30,14 @@ const getCurrentTimeSlot = () => {
 };
 
 const FindMechanic = () => {
+  const params = useLocalSearchParams<{
+    vin?: string;
+    make?: string;
+    model?: string;
+    year?: string;
+    note?: string;
+  }>();
+
   // Hooks
   const { hasCarList, carOptions, selectedCarData, isLoading: carsLoading } = useCarList();
   const carsReady = !carsLoading;
@@ -40,6 +48,77 @@ const FindMechanic = () => {
   );
   const { serviceTypes, loading: serviceTypesLoading, error: serviceTypesError } = useServiceTypes();
   const { mutate: createRepairRequest, isPending, error } = useCreateRepairRequest();
+
+  // Prefill vehicle details when launched from VIN Check ("Book a Mechanic to Inspect")
+  const hasPrefilledBasicRef = useRef(false);
+  const hasPrefilledMakeModelRef = useRef(false);
+
+  useEffect(() => {
+    const vinParam = typeof params.vin === 'string' ? params.vin.trim() : '';
+    const yearParam = typeof params.year === 'string' ? params.year.trim() : '';
+    const noteParam = typeof params.note === 'string' ? params.note.trim() : '';
+
+    if (!vinParam && !params.make && !yearParam) return;
+    if (!carsReady) return;
+
+    if (!hasPrefilledBasicRef.current) {
+      hasPrefilledBasicRef.current = true;
+      // Jump straight to the vehicle form step (manual/inspected car)
+      formState.setCarSelection('No');
+      formState.setCurrentStep(2);
+
+      if (vinParam) formState.setVehicleVin(vinParam);
+      if (yearParam) formState.setVehicleYear(yearParam);
+      if (noteParam && !formState.problemDescription) {
+        formState.setProblemDescription(noteParam);
+      }
+    }
+  }, [carsReady, params.vin, params.make, params.year, params.note]);
+
+  // Resolve Brand (Make) and Model dropdown IDs once vehicleMakes are loaded
+  useEffect(() => {
+    const makeParam = typeof params.make === 'string' ? params.make.trim() : '';
+    const modelParam = typeof params.model === 'string' ? params.model.trim() : '';
+
+    if (!makeParam && !modelParam) return;
+    if (vehicleMakesLoading || !vehicleMakes || vehicleMakes.length === 0) return;
+    if (hasPrefilledMakeModelRef.current) return;
+
+    hasPrefilledMakeModelRef.current = true;
+
+    const makeLower = makeParam.toLowerCase();
+    const matchedMake =
+      vehicleMakes.find((m) => m.name.toLowerCase() === makeLower) ||
+      vehicleMakes.find(
+        (m) =>
+          m.name.toLowerCase().includes(makeLower) ||
+          makeLower.includes(m.name.toLowerCase())
+      );
+
+    if (matchedMake) {
+      formState.setVehicleMake(matchedMake.id.toString());
+
+      if (modelParam && Array.isArray(matchedMake.models)) {
+        const modelLower = modelParam.toLowerCase();
+        const matchedModel =
+          matchedMake.models.find((m) => m.name.toLowerCase() === modelLower) ||
+          matchedMake.models.find(
+            (m) =>
+              m.name.toLowerCase().includes(modelLower) ||
+              modelLower.includes(m.name.toLowerCase())
+          );
+
+        if (matchedModel) {
+          formState.setVehicleModel(matchedModel.id.toString());
+        } else {
+          formState.setVehicleModel(modelParam);
+        }
+      }
+    } else if (makeParam) {
+      formState.setVehicleMake(makeParam);
+      if (modelParam) formState.setVehicleModel(modelParam);
+    }
+  }, [vehicleMakesLoading, vehicleMakes, params.make, params.model]);
 
   const timeSlotOptions = useMemo(
     () => [

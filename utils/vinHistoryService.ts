@@ -421,8 +421,9 @@ export const fetchFreeVINReport = async (rawVin: string): Promise<FreeVINReport>
 const safeArray = (val: any): any[] => (Array.isArray(val) ? val : []);
 
 /**
- * Option 2: Paid Full Vehicle History Report via VehicleDatabases.com
- * Pulls Vehicle History (accidents, title brands, odometer, theft, service) + Auction History (Copart/IAAI + crash photos)
+ * Option 2: Full Vehicle History Check via VehicleDatabases.com
+ * Calls active endpoints: /auction/{vin}, /title-check/{vin}, /stolen-check/{vin}, /saleshistory/{vin}
+ * Note: VehicleDatabases returns HTTP 400 ("Record(s) were not found") when a car has no negative/auction/theft records.
  */
 export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVINHistory> => {
   const apiKey = ENV_CONFIG.VEHICLE_DATABASES_API_KEY?.trim();
@@ -440,66 +441,84 @@ export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVIN
     Accept: 'application/json',
   };
 
-  const [historyRes, auctionRes, titleRes] = await Promise.allSettled([
-    fetchWithTimeout(
-      `https://api.vehicledatabases.com/vehicle-history/${encodeURIComponent(clean)}`,
-      { headers },
-      20000
-    ),
+  const [auctionRes, titleRes, stolenRes, salesRes] = await Promise.allSettled([
     fetchWithTimeout(
       `https://api.vehicledatabases.com/auction/${encodeURIComponent(clean)}`,
       { headers },
-      20000
+      18000
     ),
     fetchWithTimeout(
       `https://api.vehicledatabases.com/title-check/${encodeURIComponent(clean)}`,
       { headers },
-      20000
+      18000
+    ),
+    fetchWithTimeout(
+      `https://api.vehicledatabases.com/stolen-check/${encodeURIComponent(clean)}`,
+      { headers },
+      18000
+    ),
+    fetchWithTimeout(
+      `https://api.vehicledatabases.com/saleshistory/${encodeURIComponent(clean)}`,
+      { headers },
+      18000
     ),
   ]);
 
-  let historyJson: any = null;
   let auctionJson: any = null;
   let titleJson: any = null;
+  let stolenJson: any = null;
+  let salesJson: any = null;
+  let validEndpointResponses = 0;
+  let authErrors = 0;
 
-  if (historyRes.status === 'fulfilled') {
-    if (historyRes.value.status === 401 || historyRes.value.status === 403) {
+  const inspectResponse = async (
+    settled: PromiseSettledResult<Response>
+  ): Promise<any | null> => {
+    if (settled.status !== 'fulfilled') return null;
+    const res = settled.value;
+    if (res.status === 401 || res.status === 403) {
+      authErrors += 1;
+      return null;
+    }
+    if (res.status === 400 || res.status === 404) {
+      // VehicleDatabases returns 400 when no negative/auction/theft records exist for this VIN
+      validEndpointResponses += 1;
+      return null;
+    }
+    if (res.ok) {
+      validEndpointResponses += 1;
+      try {
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  auctionJson = await inspectResponse(auctionRes);
+  titleJson = await inspectResponse(titleRes);
+  stolenJson = await inspectResponse(stolenRes);
+  salesJson = await inspectResponse(salesRes);
+
+  if (validEndpointResponses === 0) {
+    if (authErrors > 0) {
       throw new Error('Vehicle History API key is invalid or out of credits.');
     }
-    if (historyRes.value.ok) {
-      historyJson = await historyRes.value.json();
-    }
-  }
-
-  if (auctionRes.status === 'fulfilled') {
-    if (auctionRes.value.status === 401 || auctionRes.value.status === 403) {
-      throw new Error('Vehicle History API key is invalid or out of credits.');
-    }
-    if (auctionRes.value.ok) {
-      auctionJson = await auctionRes.value.json();
-    }
-  }
-
-  if (titleRes.status === 'fulfilled' && titleRes.value.ok) {
-    titleJson = await titleRes.value.json();
-  }
-
-  if (!historyJson && !auctionJson && !titleJson) {
     throw new Error(
-      'No external accident, title, or auction records were found for this VIN (or the provider timed out — please try again).'
+      'Vehicle history provider did not respond in time. Please try again in a moment.'
     );
   }
 
-  const hData = historyJson?.data || historyJson || {};
   const aData = auctionJson?.data || auctionJson || {};
   const tData = titleJson?.data || titleJson || {};
+  const stData = stolenJson?.data || stolenJson || {};
+  const sData = salesJson?.data || salesJson || {};
 
   // Parse title brands
   const rawTitleBrands = [
-    ...safeArray(
-      hData.title_brands || hData.title_checks || hData.junk_salvage_insurance || hData.brands
-    ),
     ...safeArray(tData.title_brands || tData.brands || tData.records || tData.title_checks),
+    ...safeArray(tData.junk_salvage_insurance),
   ];
   const titleBrands: string[] = rawTitleBrands
     .map((b: any) =>
@@ -509,8 +528,11 @@ export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVIN
     )
     .filter(Boolean);
 
-  // Parse accidents
-  const rawAccidents = safeArray(hData.accidents || hData.accident_history || hData.damage_records);
+  // Parse accidents / damage records
+  const rawAccidents = [
+    ...safeArray(tData.accidents || tData.accident_history || tData.damage_records),
+    ...safeArray(sData.accidents || sData.damage_records),
+  ];
   const accidents: PremiumAccidentRecord[] = rawAccidents.map((acc: any) => ({
     date: acc.date || acc.accident_date || acc.incident_date,
     location: acc.location || [acc.city, acc.state].filter(Boolean).join(', '),
@@ -519,8 +541,21 @@ export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVIN
     damageArea: acc.damage_area || acc.point_of_impact,
   }));
 
-  // Parse odometer readings
-  const rawOdometer = safeArray(hData.odometer || hData.odometer_records || hData.mileage_records);
+  // Parse odometer readings (from title-check or sales history)
+  const rawSales = Array.isArray(sData)
+    ? sData
+    : safeArray(sData.sales || sData.records || sData.history);
+
+  const rawOdometer = [
+    ...safeArray(tData.odometer || tData.odometer_records || tData.mileage_records),
+    ...rawSales
+      .filter((s: any) => s?.odometer || s?.mileage)
+      .map((s: any) => ({
+        date: s.date || s.sale_date || s.listing_date,
+        mileage: s.odometer || s.mileage,
+        source: s.seller || s.dealer || s.source || 'Sales Listing',
+      })),
+  ];
   const odometerRecords: PremiumOdometerRecord[] = rawOdometer.map((odo: any) => ({
     date: odo.date || odo.reading_date,
     mileage: odo.mileage || odo.odometer || odo.value,
@@ -529,9 +564,9 @@ export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVIN
     status: odo.status,
   }));
 
-  // Parse service / overseas repair records
+  // Parse service / sales history records
   const rawService = safeArray(
-    hData.service_records || hData.maintenance_records || hData.repair_records
+    tData.service_records || tData.maintenance_records || tData.repair_records
   );
   const serviceRecords: PremiumServiceRecord[] = rawService.map((svc: any) => ({
     date: svc.date || svc.service_date,
@@ -543,8 +578,10 @@ export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVIN
       'Service record',
   }));
 
-  // Parse theft records
-  const rawTheft = safeArray(hData.theft_records || hData.stolen_records);
+  // Parse theft records from /stolen-check/{vin}
+  const rawTheft = Array.isArray(stData)
+    ? stData
+    : safeArray(stData.theft_records || stData.stolen_records || stData.records);
   const theftDetails: string[] = rawTheft
     .map((t: any) =>
       typeof t === 'string'

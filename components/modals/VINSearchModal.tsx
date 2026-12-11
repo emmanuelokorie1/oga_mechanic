@@ -782,8 +782,25 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
   };
 
   const handleBookInspection = () => {
+    const vinToPass = report?.vin || cleanVIN(vin);
+    const makeToPass = report?.specs?.make || "";
+    const modelToPass = report?.specs?.model || "";
+    const yearToPass = report?.specs?.modelYear || "";
+    const noteToPass = vehicleTitle && vehicleTitle !== "Vehicle Report"
+      ? `Vehicle inspection before purchase for ${vehicleTitle}`
+      : "Vehicle inspection before purchase";
+
     onClose();
-    router.push(routes.findMechanic as any);
+    router.push({
+      pathname: routes.findMechanic as any,
+      params: {
+        vin: vinToPass,
+        make: makeToPass,
+        model: modelToPass,
+        year: yearToPass,
+        note: noteToPass,
+      },
+    });
   };
 
   const handleOpenNigeriaCustoms = () => {
@@ -951,114 +968,145 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
           </View>
         )}
 
-        {/* Pro Accident, Title, Auction & Overseas Repair History */}
-        <View className="mt-2 bg-[#111827] rounded-2xl p-4">
+        {/* Full Accident, Title, Auction & Overseas Repair History */}
+        <View className="mt-2 bg-white rounded-2xl p-4 border border-gray-200/90">
           <View className="flex-row items-center justify-between mb-2">
             <View className="flex-row items-center">
-              <SparklesIcon size={16} color="#FBBF24" />
-              <Text className="text-sm font-NunitoExtraBold text-white ml-1.5">
-                Accident, Title & Auction Check
-              </Text>
-            </View>
-            <View className="bg-amber-400/20 px-2 py-0.5 rounded-full">
-              <Text className="text-[10px] font-NunitoBold text-amber-300">PRO</Text>
+              <View className="w-8 h-8 rounded-xl bg-gray-100 items-center justify-center mr-2.5">
+                <ShieldCheckIcon size={17} color="#111827" />
+              </View>
+              <View>
+                <Text className="text-sm font-NunitoExtraBold text-gray-900">
+                  Full Vehicle History
+                </Text>
+                <Text className="text-[11px] text-gray-500 font-NunitoMedium">
+                  Title, accidents, auctions & odometer
+                </Text>
+              </View>
             </View>
           </View>
 
-          <Text className="text-xs text-gray-400 font-NunitoMedium leading-5 mb-3.5">
-            Pulls salvage/flood title brands, accident logs, US auction crash photos (Copart/IAAI), odometer readings, and overseas repair records.
-          </Text>
-
           {!premiumHistory && (
-            <TouchableOpacity
-              onPress={handleRunPremiumCheck}
-              disabled={isLoadingPremium}
-              activeOpacity={0.85}
-              className="bg-[#D30309] rounded-xl py-3.5 px-4 items-center justify-center flex-row"
-            >
-              {isLoadingPremium ? (
-                <>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text className="text-white text-xs font-NunitoBold ml-2">
-                    Checking Accident & Auction Records...
+            <>
+              <View className="flex-row flex-wrap justify-between my-3">
+                {[
+                  "Salvage & Flood Title",
+                  "Accident Records",
+                  "Auction Crash Photos",
+                  "Odometer & Theft",
+                ].map((label) => (
+                  <View
+                    key={label}
+                    className="w-[48.5%] bg-[#F8F9FA] rounded-xl px-3 py-2 mb-2 border border-gray-100 flex-row items-center"
+                  >
+                    <View className="w-1.5 h-1.5 rounded-full bg-gray-400 mr-2" />
+                    <Text className="text-[11px] font-NunitoSemiBold text-gray-700" numberOfLines={1}>
+                      {label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <TouchableOpacity
+                onPress={handleRunPremiumCheck}
+                disabled={isLoadingPremium}
+                activeOpacity={0.85}
+                className="bg-gray-900 rounded-xl py-3.5 px-4 items-center justify-center flex-row"
+              >
+                {isLoadingPremium ? (
+                  <>
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <Text className="text-white text-xs font-NunitoBold ml-2">
+                      Checking Vehicle History...
+                    </Text>
+                  </>
+                ) : (
+                  <Text className="text-white text-xs font-NunitoExtraBold">
+                    Check Accident & Title History
                   </Text>
-                </>
-              ) : (
-                <Text className="text-white text-xs font-NunitoExtraBold">
-                  Run Full Accident & Auction Check
-                </Text>
-              )}
-            </TouchableOpacity>
+                )}
+              </TouchableOpacity>
+            </>
           )}
 
           {premiumNeedsKey && (
-            <View className="mt-3 bg-gray-800 rounded-xl p-3 border border-gray-700">
-              <Text className="text-xs font-NunitoBold text-amber-300 mb-1">
-                API Key Required
+            <View className="mt-3 bg-amber-50 rounded-xl p-3 border border-amber-200">
+              <Text className="text-xs font-NunitoBold text-amber-900 mb-0.5">
+                History Provider Not Connected
               </Text>
-              <Text className="text-[11px] text-gray-300 font-NunitoMedium leading-4">
-                Set EXPO_PUBLIC_VEHICLE_DATABASES_API_KEY in your environment config to activate live accident, title, and auction records.
+              <Text className="text-[11px] text-amber-800 font-NunitoMedium leading-4">
+                Add EXPO_PUBLIC_VEHICLE_DATABASES_API_KEY in your environment config to enable live external history lookups.
               </Text>
             </View>
           )}
 
           {premiumError && (
-            <Text className="mt-3 text-xs text-red-400 font-NunitoMedium">
-              {premiumError}
-            </Text>
+            <View className="mt-3 bg-red-50 rounded-xl p-3 border border-red-100">
+              <Text className="text-xs text-red-700 font-NunitoMedium leading-4">
+                {premiumError}
+              </Text>
+            </View>
           )}
 
           {premiumHistory && (
-            <View className="mt-3 pt-3 border-t border-gray-800">
+            <View className="mt-3 pt-3 border-t border-gray-100">
               {/* Risk Summary Pills */}
               <View className="flex-row flex-wrap gap-2 mb-3.5">
                 <View
-                  className={`px-2.5 py-1 rounded-full ${
-                    premiumHistory.hasSalvageOrFlood ? "bg-red-500/20" : "bg-emerald-500/20"
+                  className={`px-2.5 py-1 rounded-full border ${
+                    premiumHistory.hasSalvageOrFlood
+                      ? "bg-red-50 border-red-200"
+                      : "bg-emerald-50 border-emerald-200"
                   }`}
                 >
                   <Text
                     className={`text-[11px] font-NunitoBold ${
-                      premiumHistory.hasSalvageOrFlood ? "text-red-300" : "text-emerald-300"
+                      premiumHistory.hasSalvageOrFlood ? "text-red-700" : "text-emerald-700"
                     }`}
                   >
                     {premiumHistory.titleStatus}
                   </Text>
                 </View>
                 <View
-                  className={`px-2.5 py-1 rounded-full ${
-                    premiumHistory.hasAccidentRecord ? "bg-amber-500/20" : "bg-emerald-500/20"
+                  className={`px-2.5 py-1 rounded-full border ${
+                    premiumHistory.hasAccidentRecord
+                      ? "bg-amber-50 border-amber-200"
+                      : "bg-emerald-50 border-emerald-200"
                   }`}
                 >
                   <Text
                     className={`text-[11px] font-NunitoBold ${
-                      premiumHistory.hasAccidentRecord ? "text-amber-300" : "text-emerald-300"
+                      premiumHistory.hasAccidentRecord ? "text-amber-800" : "text-emerald-700"
                     }`}
                   >
                     {premiumHistory.accidents.length} Accident(s)
                   </Text>
                 </View>
                 <View
-                  className={`px-2.5 py-1 rounded-full ${
-                    premiumHistory.hasTheftRecord ? "bg-red-500/20" : "bg-emerald-500/20"
+                  className={`px-2.5 py-1 rounded-full border ${
+                    premiumHistory.hasTheftRecord
+                      ? "bg-red-50 border-red-200"
+                      : "bg-emerald-50 border-emerald-200"
                   }`}
                 >
                   <Text
                     className={`text-[11px] font-NunitoBold ${
-                      premiumHistory.hasTheftRecord ? "text-red-300" : "text-emerald-300"
+                      premiumHistory.hasTheftRecord ? "text-red-700" : "text-emerald-700"
                     }`}
                   >
                     {premiumHistory.hasTheftRecord ? "Theft Alert" : "Not Stolen"}
                   </Text>
                 </View>
                 <View
-                  className={`px-2.5 py-1 rounded-full ${
-                    premiumHistory.hasOdometerIssue ? "bg-red-500/20" : "bg-emerald-500/20"
+                  className={`px-2.5 py-1 rounded-full border ${
+                    premiumHistory.hasOdometerIssue
+                      ? "bg-red-50 border-red-200"
+                      : "bg-emerald-50 border-emerald-200"
                   }`}
                 >
                   <Text
                     className={`text-[11px] font-NunitoBold ${
-                      premiumHistory.hasOdometerIssue ? "text-red-300" : "text-emerald-300"
+                      premiumHistory.hasOdometerIssue ? "text-red-700" : "text-emerald-700"
                     }`}
                   >
                     {premiumHistory.hasOdometerIssue ? "Odometer Alert" : "Odometer OK"}
@@ -1069,24 +1117,24 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
               {/* Auction Records + Photos */}
               {premiumHistory.auctionRecords.length > 0 && (
                 <View className="mb-3">
-                  <Text className="text-[11px] font-NunitoBold text-amber-300 uppercase tracking-wider mb-2">
+                  <Text className="text-[11px] font-NunitoExtraBold text-gray-500 uppercase tracking-wider mb-2">
                     Auction History ({premiumHistory.auctionRecords.length})
                   </Text>
                   {premiumHistory.auctionRecords.map((auc, idx) => (
                     <View
                       key={idx}
-                      className="bg-gray-800/90 rounded-xl p-3 mb-2 border border-gray-700"
+                      className="bg-[#F8F9FA] rounded-xl p-3 mb-2 border border-gray-200/80"
                     >
-                      <Text className="text-xs font-NunitoBold text-white">
+                      <Text className="text-xs font-NunitoBold text-gray-900">
                         {auc.auctionName} {auc.saleDate ? `• ${auc.saleDate}` : ""}
                       </Text>
                       {auc.primaryDamage ? (
-                        <Text className="text-[11px] text-red-300 font-NunitoMedium mt-0.5">
+                        <Text className="text-[11px] text-red-600 font-NunitoSemiBold mt-0.5">
                           Damage: {auc.primaryDamage}
                           {auc.secondaryDamage ? `, ${auc.secondaryDamage}` : ""}
                         </Text>
                       ) : null}
-                      <Text className="text-[11px] text-gray-300 font-NunitoMedium mt-0.5">
+                      <Text className="text-[11px] text-gray-600 font-NunitoMedium mt-0.5">
                         {[
                           auc.condition ? `Status: ${auc.condition}` : "",
                           auc.odometer ? `Odometer: ${auc.odometer}` : "",
@@ -1106,7 +1154,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                             <Image
                               key={pIdx}
                               source={{ uri: photoUrl }}
-                              className="w-24 h-20 rounded-lg mr-2 bg-gray-700"
+                              className="w-24 h-20 rounded-lg mr-2 bg-gray-200"
                               resizeMode="cover"
                             />
                           ))}
@@ -1120,17 +1168,17 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
               {/* Accidents */}
               {premiumHistory.accidents.length > 0 && (
                 <View className="mb-3">
-                  <Text className="text-[11px] font-NunitoBold text-red-300 uppercase tracking-wider mb-1.5">
+                  <Text className="text-[11px] font-NunitoExtraBold text-gray-500 uppercase tracking-wider mb-1.5">
                     Accident Records
                   </Text>
                   {premiumHistory.accidents.map((acc, idx) => (
-                    <View key={idx} className="bg-gray-800/90 rounded-xl p-3 mb-2">
-                      <Text className="text-xs font-NunitoBold text-white">
+                    <View key={idx} className="bg-[#F8F9FA] rounded-xl p-3 mb-2 border border-gray-200/80">
+                      <Text className="text-xs font-NunitoBold text-gray-900">
                         {acc.date || "Recorded Incident"}{" "}
                         {acc.location ? `• ${acc.location}` : ""}
                       </Text>
                       {acc.description || acc.damageArea ? (
-                        <Text className="text-[11px] text-gray-300 font-NunitoMedium mt-0.5">
+                        <Text className="text-[11px] text-gray-600 font-NunitoMedium mt-0.5">
                           {[acc.damageArea, acc.severity, acc.description]
                             .filter(Boolean)
                             .join(" — ")}
@@ -1144,16 +1192,16 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
               {/* Overseas Service / Repair Logs */}
               {premiumHistory.serviceRecords.length > 0 && (
                 <View className="mb-3">
-                  <Text className="text-[11px] font-NunitoBold text-emerald-300 uppercase tracking-wider mb-1.5">
+                  <Text className="text-[11px] font-NunitoExtraBold text-gray-500 uppercase tracking-wider mb-1.5">
                     Overseas Service Logs ({premiumHistory.serviceRecords.length})
                   </Text>
                   {premiumHistory.serviceRecords.slice(0, 8).map((svc, idx) => (
-                    <View key={idx} className="bg-gray-800/90 rounded-xl p-3 mb-1.5">
-                      <Text className="text-xs font-NunitoBold text-white">
+                    <View key={idx} className="bg-[#F8F9FA] rounded-xl p-3 mb-1.5 border border-gray-200/80">
+                      <Text className="text-xs font-NunitoBold text-gray-900">
                         {svc.date || "Service Visit"}{" "}
                         {svc.mileage ? `• ${svc.mileage} mi` : ""}
                       </Text>
-                      <Text className="text-[11px] text-gray-300 font-NunitoMedium mt-0.5">
+                      <Text className="text-[11px] text-gray-600 font-NunitoMedium mt-0.5">
                         {svc.description}
                       </Text>
                     </View>
@@ -1164,18 +1212,18 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
               {/* Odometer Readings */}
               {premiumHistory.odometerRecords.length > 0 && (
                 <View>
-                  <Text className="text-[11px] font-NunitoBold text-blue-300 uppercase tracking-wider mb-1.5">
+                  <Text className="text-[11px] font-NunitoExtraBold text-gray-500 uppercase tracking-wider mb-1.5">
                     Odometer History
                   </Text>
                   {premiumHistory.odometerRecords.slice(0, 6).map((odo, idx) => (
                     <View
                       key={idx}
-                      className="flex-row justify-between py-1.5 border-b border-gray-800"
+                      className="flex-row justify-between py-2 border-b border-gray-100"
                     >
-                      <Text className="text-[11px] text-gray-300 font-NunitoMedium">
+                      <Text className="text-[11px] text-gray-600 font-NunitoMedium">
                         {odo.date || "Recorded"} {odo.source ? `(${odo.source})` : ""}
                       </Text>
-                      <Text className="text-[11px] text-white font-NunitoBold">
+                      <Text className="text-[11px] text-gray-900 font-NunitoBold">
                         {odo.mileage} {odo.unit || "mi"}
                       </Text>
                     </View>
@@ -1515,7 +1563,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                 {/* Sticky Footer */}
                 <View className="px-5 py-3.5 bg-white border-t border-gray-100">
                   <CustomButton
-                    title="Book Pre-Purchase Mechanic"
+                    title="Book a Mechanic to Inspect"
                     onPress={handleBookInspection}
                   />
                 </View>
@@ -1621,9 +1669,8 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                   )}
                 </View>
 
-
                  {/* Quick Sample VINs */}
-                <View className="mb-5">
+                {/* <View className="mb-5">
                   <Text className="text-xs font-NunitoExtraBold text-gray-400 uppercase tracking-wider mb-2.5 px-1">
                     Try a Sample VIN
                   </Text>
@@ -1641,7 +1688,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                       </TouchableOpacity>
                     ))}
                   </ScrollView>
-                </View>
+                </View> */}
 
                 {/* Recent VIN Checks (Saved Locally in AsyncStorage — Last 2 shown by default) */}
                 {recentChecks.length > 0 && (
@@ -1719,10 +1766,6 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                     )}
                   </View>
                 )}
-
-               
-
-         
               </ScrollView>
             )}
           </KeyboardAvoidingView>
