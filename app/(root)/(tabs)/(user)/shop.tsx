@@ -15,7 +15,7 @@ import { getApiErrorMessage } from "@/utils/errorMessages"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
 import { useCart } from "@/contexts/CartContext"
 import LoadingSpinner from "@/components/LoadingSpinner"
-import { ShoppingBagIcon, XMarkIcon } from "react-native-heroicons/outline"
+import { ShoppingBagIcon, XMarkIcon, MegaphoneIcon } from "react-native-heroicons/outline"
 import { StatusBar } from "expo-status-bar"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import AnimatedPageContainer from "@/components/AnimatedPageContainer"
@@ -398,6 +398,14 @@ const Shop = () => {
                   <Text className="text-red-600 text-xs font-NunitoBold">Clear all</Text>
                 </TouchableOpacity>
               )}
+              <TouchableOpacity
+                onPress={() => router.push(routes.myProductRequests as any)}
+                activeOpacity={0.8}
+                className="bg-white border border-gray-200 px-3 py-1.5 rounded-full flex-row items-center gap-1.5"
+              >
+                <MegaphoneIcon size={14} color="#D30309" />
+                <Text className="text-gray-900 text-xs font-NunitoExtraBold">Requests</Text>
+              </TouchableOpacity>
               <SpecialistIconBtn />
             </View>
           </View>
@@ -496,12 +504,30 @@ const Shop = () => {
                     ? `We couldn't find anything matching "${searchQuery}"`
                     : "We couldn't find any products matching your current filters."}
                 </Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: routes.createProductRequest as any,
+                      params: {
+                        ...(inputQuery.trim() ? { initialTitle: inputQuery.trim() } : {}),
+                        ...(appliedCategoryId ? { categoryId: String(appliedCategoryId) } : {}),
+                      },
+                    })
+                  }
+                  activeOpacity={0.85}
+                  className="bg-[#D30309] px-7 py-3.5 rounded-2xl mb-3 flex-row items-center gap-2"
+                >
+                  <MegaphoneIcon size={17} color="#FFFFFF" />
+                  <Text className="text-white font-NunitoExtraBold text-sm">
+                    Can&apos;t find it? Request This Product
+                  </Text>
+                </TouchableOpacity>
                 {(searchTriggered || filtersApplied) && (
                   <TouchableOpacity
                     onPress={handleResetSearch}
-                    className="bg-primary-500 px-8 py-3.5 rounded-2xl shadow-sm shadow-primary-200"
+                    className="bg-gray-100 border border-gray-200 px-8 py-3 rounded-2xl"
                   >
-                    <Text className="text-white font-NunitoBold text-base">Clear Filters</Text>
+                    <Text className="text-gray-700 font-NunitoBold text-sm">Clear Filters</Text>
                   </TouchableOpacity>
                 )}
               </View>

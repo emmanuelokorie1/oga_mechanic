@@ -17,7 +17,7 @@ import {
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedErrorCard from '@/components/AnimatedErrorCard';
 import { getApiErrorMessage } from '@/utils/errorMessages';
-import { routes } from '@/constants/routes';
+import { routes, sellerRoutes } from '@/constants/routes';
 
 export interface Notification {
   id: string;
@@ -43,8 +43,6 @@ const Notification = () => {
     hasNextPage,
     isFetchingNextPage
   } = useInfiniteNotifications({ 
-    // category: 'admin_chat', 
-    category: 'general', 
     is_read: filterUnread ? false : undefined 
   });
 
@@ -101,10 +99,24 @@ const Notification = () => {
     }
 
     const itemData = notification.data;
-    const type = itemData?.notification_type || itemData?.type;
-    const relatedId = itemData?.related_object_id || itemData?.related_id;
+    const type = itemData?.notification_type || itemData?.type || itemData?.data?.type;
+    const relatedId =
+      itemData?.related_object_id ||
+      itemData?.related_id ||
+      itemData?.request_id ||
+      itemData?.data?.request_id;
 
-    if (type === 'repair_update' && relatedId) {
+    if (type === 'product_request_new' && relatedId) {
+      router.push({
+        pathname: sellerRoutes.productRequestDetail as any,
+        params: { id: String(relatedId) },
+      });
+    } else if (type === 'product_request_reply' && relatedId) {
+      router.push({
+        pathname: routes.productRequestDetail as any,
+        params: { id: String(relatedId) },
+      });
+    } else if (type === 'repair_update' && relatedId) {
       router.push({
         pathname: routes.trackMechanicOrder as any,
         params: { orderId: relatedId }

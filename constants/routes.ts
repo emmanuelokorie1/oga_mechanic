@@ -54,6 +54,9 @@ export const routes = {
   biddingDetail: "/(root)/(screens)/(user)/bidding-detail",
   myBids: "/(root)/(screens)/(user)/my-bids",
   supportSuggestions: "/(root)/(screens)/(user)/support-suggestions",
+  myProductRequests: "/(root)/(screens)/(user)/my-product-requests",
+  createProductRequest: "/(root)/(screens)/(user)/create-product-request",
+  productRequestDetail: "/(root)/(screens)/(user)/product-request-detail",
 
   //calls
   videoCall: "/(root)/(screens)/(calls)/video-call",
@@ -132,6 +135,8 @@ export const sellerRoutes = {
   deleteSuccess: "/(root)/(screens)/(seller)/deleteSuccess",
   subscription: "/(root)/(screens)/(seller)/subscription",
   subscriptionPayment: "/(root)/(screens)/(seller)/subscription-payment",
+  productRequests: "/(root)/(screens)/(seller)/product-requests",
+  productRequestDetail: "/(root)/(screens)/(seller)/product-request-detail",
 } as const;
 
 export type SellerRouteKeys = keyof typeof sellerRoutes;

@@ -171,4 +171,15 @@ export const SERVICE_ENDPOINTS = {
   COMMUNICATIONS_CHAT_ROOMS: '/communications/chat-rooms/',
   COMMUNICATIONS_NOTIFICATIONS: '/communications/notifications/',
   SUPPORT_UPLOAD: '/communications/support/upload/',
+  // VIN History & Paystack Report endpoints
+  VIN_HISTORY_SEARCH: '/vehicles/vin-history/search/',
+  VIN_HISTORY_MY_REPORTS: '/vehicles/vin-history/my-reports/',
+  VIN_HISTORY_DELETE: (vin: string) => `/vehicles/vin-history/my-reports/${encodeURIComponent(vin)}/`,
+  VIN_HISTORY_INITIATE: '/vehicles/vin-history/initiate/',
+  VIN_HISTORY_VERIFY: '/vehicles/vin-history/verify/',
+  // Product Request (Reverse Marketplace) endpoints
+  PRODUCT_REQUESTS: '/products/requests/',
+  PRODUCT_REQUEST_DETAIL: (id: string) => `/products/requests/${id}/`,
+  PRODUCT_REQUEST_REPLIES: (id: string) => `/products/requests/${id}/replies/`,
+  PRODUCT_REQUEST_STATUS: (id: string) => `/products/requests/${id}/status/`,
 } as const;

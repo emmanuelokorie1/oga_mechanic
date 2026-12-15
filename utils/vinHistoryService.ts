@@ -1,11 +1,16 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ENV_CONFIG } from '@/config/env';
+import api from '@/lib/axios';
+import { SERVICE_ENDPOINTS } from '@/lib/endpoints';
 import {
   productsAPI,
   ProductDetailResponse,
   ProductListResponse,
   RepairHistoryItem,
 } from '@/lib/api/products';
+
+export interface SpecCategoryGroup {
+  category: string;
+  items: Array<{ label: string; value: string }>;
+}
 
 export interface DecodedVehicleSpecs {
   vin: string;
@@ -26,6 +31,7 @@ export interface DecodedVehicleSpecs {
   plantCountry: string;
   plantCity: string;
   manufacturer: string;
+  groupedSpecs?: SpecCategoryGroup[];
 }
 
 export interface SafetyRecallItem {
@@ -59,17 +65,6 @@ export interface ComponentIssueStat {
 export interface MarketplaceMatch {
   listing: ProductListResponse;
   detail?: ProductDetailResponse | null;
-}
-
-export interface FreeVINReport {
-  vin: string;
-  specs: DecodedVehicleSpecs | null;
-  recalls: SafetyRecallItem[];
-  complaints: OwnerComplaintItem[];
-  topComplaintComponents: ComponentIssueStat[];
-  ogaRepairHistory: RepairHistoryItem[];
-  marketplaceMatch: MarketplaceMatch | null;
-  fetchedAt: string;
 }
 
 export interface PremiumAccidentRecord {
@@ -107,6 +102,13 @@ export interface PremiumServiceRecord {
   description?: string;
 }
 
+export interface RawBackendPaidReport {
+  auction?: any;
+  title_check?: any;
+  stolen_check?: any;
+  sales_history?: any;
+}
+
 export interface PremiumVINHistory {
   provider: 'vehicledatabases';
   titleStatus: string;
@@ -120,6 +122,51 @@ export interface PremiumVINHistory {
   auctionRecords: PremiumAuctionRecord[];
   serviceRecords: PremiumServiceRecord[];
   theftDetails: string[];
+}
+
+export interface FreeVINReport {
+  vin: string;
+  specs: DecodedVehicleSpecs | null;
+  recalls: SafetyRecallItem[];
+  complaints: OwnerComplaintItem[];
+  topComplaintComponents: ComponentIssueStat[];
+  ogaRepairHistory: RepairHistoryItem[];
+  marketplaceMatch: MarketplaceMatch | null;
+  isPaid: boolean;
+  reportPrice: number;
+  currency: string;
+  paidReport: PremiumVINHistory | null;
+  fetchedAt: string;
+}
+
+export interface BackendVINHistoryItem {
+  id: string;
+  vin: string;
+  vehicle_title: string;
+  make?: string;
+  model?: string;
+  year?: number | null;
+  is_paid: boolean;
+  amount_paid?: string | number | null;
+  paid_at?: string | null;
+  checked_at: string;
+  paid_report?: RawBackendPaidReport | null;
+}
+
+export interface InitiateVINPaymentResult {
+  alreadyPaid: boolean;
+  authorizationUrl?: string;
+  reference?: string;
+  amount?: number;
+  currency?: string;
+  paidReport?: PremiumVINHistory | null;
+}
+
+export interface VerifyVINPaymentResult {
+  vin: string;
+  isPaid: boolean;
+  paidAt?: string | null;
+  paidReport: PremiumVINHistory;
 }
 
 export const QUICK_SAMPLE_VINS = [
@@ -163,10 +210,6 @@ export const validateVIN = (raw: string): { valid: boolean; error?: string; clea
   return { valid: true, clean };
 };
 
-export const isPremiumVINHistoryConfigured = (): boolean => {
-  return Boolean(ENV_CONFIG.VEHICLE_DATABASES_API_KEY?.trim());
-};
-
 const fetchWithTimeout = async (
   url: string,
   options: RequestInit = {},
@@ -180,6 +223,158 @@ const fetchWithTimeout = async (
     clearTimeout(timer);
   }
 };
+
+const safeArray = (val: any): any[] => (Array.isArray(val) ? val : []);
+
+/**
+ * Normalizes backend paid_report ({ auction, title_check, stolen_check, sales_history })
+ * into a clean UI-ready PremiumVINHistory object.
+ */
+export const normalizeBackendPaidReport = (
+  raw?: RawBackendPaidReport | null
+): PremiumVINHistory | null => {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const aData = raw.auction?.data || raw.auction || {};
+  const tData = raw.title_check?.data || raw.title_check || {};
+  const stData = raw.stolen_check?.data || raw.stolen_check || {};
+  const sData = raw.sales_history?.data || raw.sales_history || {};
+
+  // Parse title brands
+  const rawTitleBrands = [
+    ...safeArray(tData.title_brands || tData.brands || tData.records || tData.title_checks),
+    ...safeArray(tData.junk_salvage_insurance),
+  ];
+  const titleBrands: string[] = rawTitleBrands
+    .map((b: any) =>
+      typeof b === 'string'
+        ? b
+        : b?.brand || b?.name || b?.title || b?.status || b?.description || ''
+    )
+    .filter(Boolean);
+
+  // Parse accidents / damage records
+  const rawAccidents = [
+    ...safeArray(tData.accidents || tData.accident_history || tData.damage_records),
+    ...safeArray(sData.accidents || sData.damage_records),
+  ];
+  const accidents: PremiumAccidentRecord[] = rawAccidents.map((acc: any) => ({
+    date: acc.date || acc.accident_date || acc.incident_date,
+    location: acc.location || [acc.city, acc.state].filter(Boolean).join(', '),
+    severity: acc.severity || acc.damage_severity,
+    description: acc.description || acc.details || acc.summary,
+    damageArea: acc.damage_area || acc.point_of_impact,
+  }));
+
+  // Parse odometer readings (from title-check or sales history)
+  const rawSales = Array.isArray(sData)
+    ? sData
+    : safeArray(sData.sales || sData.records || sData.history);
+
+  const rawOdometer = [
+    ...safeArray(tData.odometer || tData.odometer_records || tData.mileage_records),
+    ...rawSales
+      .filter((s: any) => s?.odometer || s?.mileage)
+      .map((s: any) => ({
+        date: s.date || s.sale_date || s.listing_date,
+        mileage: s.odometer || s.mileage,
+        source: s.seller || s.dealer || s.source || 'Sales Listing',
+      })),
+  ];
+  const odometerRecords: PremiumOdometerRecord[] = rawOdometer.map((odo: any) => ({
+    date: odo.date || odo.reading_date,
+    mileage: odo.mileage || odo.odometer || odo.value,
+    unit: odo.unit || 'mi',
+    source: odo.source || odo.state,
+    status: odo.status,
+  }));
+
+  // Parse service / overseas repair records
+  const rawService = safeArray(
+    tData.service_records || tData.maintenance_records || tData.repair_records
+  );
+  const serviceRecords: PremiumServiceRecord[] = rawService.map((svc: any) => ({
+    date: svc.date || svc.service_date,
+    mileage: svc.mileage || svc.odometer,
+    location: svc.location || svc.dealer_name,
+    description:
+      svc.description ||
+      (Array.isArray(svc.services) ? svc.services.join(', ') : svc.details) ||
+      'Service record',
+  }));
+
+  // Parse theft records
+  const rawTheft = Array.isArray(stData)
+    ? stData
+    : safeArray(stData.theft_records || stData.stolen_records || stData.records);
+  const theftDetails: string[] = rawTheft
+    .map((t: any) =>
+      typeof t === 'string'
+        ? t
+        : [t.status, t.date, t.location].filter(Boolean).join(' • ')
+    )
+    .filter(Boolean);
+
+  // Parse auction records (Copart / IAAI / etc.)
+  const rawAuctions = Array.isArray(aData)
+    ? aData
+    : safeArray(aData.auctions || aData.records || (aData.vin || aData.images ? [aData] : []));
+
+  const auctionRecords: PremiumAuctionRecord[] = rawAuctions.map((auc: any) => {
+    const rawImages = safeArray(auc.images || auc.photos || auc.photo_urls);
+    const photos = rawImages
+      .map((img: any) => (typeof img === 'string' ? img : img?.url || img?.link || ''))
+      .filter((u: string) => u.startsWith('https://'));
+
+    return {
+      auctionName: auc.auction_name || auc.seller || auc.source || 'Auto Auction',
+      saleDate: auc.sale_date || auc.date,
+      salePrice: auc.price || auc.sale_price || auc.bid,
+      odometer: auc.odometer || auc.mileage,
+      primaryDamage: auc.primary_damage || auc.damage,
+      secondaryDamage: auc.secondary_damage,
+      condition: auc.condition || auc.title_status || auc.status,
+      location: auc.location || [auc.city, auc.state].filter(Boolean).join(', '),
+      photos,
+    };
+  });
+
+  const salvageKeywords = ['salvage', 'flood', 'junk', 'rebuilt', 'total loss', 'fire', 'hail'];
+  const hasSalvageOrFlood =
+    titleBrands.some((b) => salvageKeywords.some((k) => b.toLowerCase().includes(k))) ||
+    auctionRecords.some((a) =>
+      salvageKeywords.some((k) =>
+        `${a.condition || ''} ${a.primaryDamage || ''}`.toLowerCase().includes(k)
+      )
+    );
+
+  const hasOdometerIssue = odometerRecords.some((o) =>
+    `${o.status || ''}`.toLowerCase().includes('rollback')
+  );
+
+  return {
+    provider: 'vehicledatabases',
+    titleStatus: hasSalvageOrFlood
+      ? 'Salvage / Branded Title Alert'
+      : titleBrands.length > 0
+      ? titleBrands[0]
+      : 'Clean Title',
+    hasSalvageOrFlood,
+    hasAccidentRecord: accidents.length > 0,
+    hasTheftRecord: theftDetails.length > 0,
+    hasOdometerIssue,
+    titleBrands,
+    accidents,
+    odometerRecords,
+    auctionRecords,
+    serviceRecords,
+    theftDetails,
+  };
+};
+
+// ============================================================================
+// Free NHTSA Decoders (Specs, Safety Recalls, Owner Complaints)
+// ============================================================================
 
 const decodeNHTSASpecs = async (vin: string): Promise<DecodedVehicleSpecs | null> => {
   const url = `https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${encodeURIComponent(vin)}?format=json`;
@@ -214,6 +409,61 @@ const decodeNHTSASpecs = async (vin: string): Promise<DecodedVehicleSpecs | null
     engineConfig,
   ].filter(Boolean);
 
+  const ignoredVars = new Set([
+    'Error Code',
+    'Error Text',
+    'Additional Error Text',
+    'Possible Values',
+    'Suggested VIN',
+    'Make',
+    'Model',
+    'Model Year',
+  ]);
+
+  const categoryDefs: Array<{ category: string; match: (v: string) => boolean }> = [
+    {
+      category: 'Engine & Performance',
+      match: (v) =>
+        /engine|displacement|fuel|valve|turbo|transmission|drive type|top speed|electrification|battery|charger|cooling|cylinder|stroke|horsepower|hp/i.test(
+          v
+        ),
+    },
+    {
+      category: 'Safety & Driver Assistance',
+      match: (v) =>
+        /air bag|airbag|abs|antilock|stability|traction|collision|braking|lane|blind spot|backup|camera|cruise|seat belt|pretensioner|safety|tpms|daytime|headlamp|auto-reverse|keyless|parking|pedestrian/i.test(
+          v
+        ),
+    },
+    {
+      category: 'Body, Dimensions & Weight',
+      match: (v) =>
+        /body|door|seat|weight|gvwr|wheel|axle|steering|brake system|bed|cab|track|windows|trailer/i.test(
+          v
+        ),
+    },
+    {
+      category: 'Manufacturing & Pricing',
+      match: (v) =>
+        /plant|manufacturer|base price|series|trim|vehicle type|destination|note/i.test(v),
+    },
+  ];
+
+  const buckets = new Map<string, Array<{ label: string; value: string }>>();
+  categoryDefs.forEach((d) => buckets.set(d.category, []));
+  buckets.set('Additional Factory Details', []);
+
+  for (const [variable, value] of map.entries()) {
+    if (ignoredVars.has(variable)) continue;
+    const def = categoryDefs.find((d) => d.match(variable));
+    const targetCategory = def ? def.category : 'Additional Factory Details';
+    buckets.get(targetCategory)!.push({ label: variable, value });
+  }
+
+  const groupedSpecs: SpecCategoryGroup[] = Array.from(buckets.entries())
+    .filter(([, items]) => items.length > 0)
+    .map(([category, items]) => ({ category, items }));
+
   return {
     vin,
     make,
@@ -233,6 +483,7 @@ const decodeNHTSASpecs = async (vin: string): Promise<DecodedVehicleSpecs | null
     plantCountry: map.get('Plant Country') || '',
     plantCity: map.get('Plant City') || '',
     manufacturer: map.get('Manufacturer Name') || '',
+    groupedSpecs,
   };
 };
 
@@ -330,16 +581,16 @@ const fetchNHTSAComplaints = async (
   }
 };
 
-const fetchOgaMechanicData = async (
+const fetchMarketplaceMatch = async (
   vin: string
 ): Promise<{
   marketplaceMatch: MarketplaceMatch | null;
-  ogaRepairHistory: RepairHistoryItem[];
+  listingRepairHistory: RepairHistoryItem[];
 }> => {
   try {
     const results = await productsAPI.searchByVin(vin);
     if (!results || results.length === 0) {
-      return { marketplaceMatch: null, ogaRepairHistory: [] };
+      return { marketplaceMatch: null, listingRepairHistory: [] };
     }
     const listing = results[0];
     let detail: ProductDetailResponse | null = null;
@@ -351,16 +602,59 @@ const fetchOgaMechanicData = async (
 
     return {
       marketplaceMatch: { listing, detail },
-      ogaRepairHistory: detail?.repair_history || [],
+      listingRepairHistory: detail?.repair_history || [],
     };
   } catch {
-    return { marketplaceMatch: null, ogaRepairHistory: [] };
+    return { marketplaceMatch: null, listingRepairHistory: [] };
+  }
+};
+
+// ============================================================================
+// Live Django Backend VIN History & Paystack Endpoints
+// ============================================================================
+
+const logVINSearchOnBackend = async (
+  vin: string,
+  specs: DecodedVehicleSpecs | null
+): Promise<{
+  isPaid: boolean;
+  reportPrice: number;
+  currency: string;
+  ogaRepairHistory: RepairHistoryItem[];
+  paidReport: PremiumVINHistory | null;
+} | null> => {
+  try {
+    const payload: Record<string, any> = { vin };
+    if (specs) {
+      const title = [specs.modelYear, specs.make, specs.model].filter(Boolean).join(' ');
+      if (title) payload.vehicle_title = title;
+      if (specs.make) payload.make = specs.make;
+      if (specs.model) payload.model = specs.model;
+      const yearNum = parseInt(specs.modelYear, 10);
+      if (!Number.isNaN(yearNum)) payload.year = yearNum;
+    }
+
+    const res = await api.post<any>(SERVICE_ENDPOINTS.VIN_HISTORY_SEARCH, payload);
+    const data = res?.data?.data || res?.data || {};
+    return {
+      isPaid: Boolean(data.is_paid),
+      reportPrice: Number(data.report_price || 3000),
+      currency: data.currency || 'NGN',
+      ogaRepairHistory: Array.isArray(data.oga_repair_history) ? data.oga_repair_history : [],
+      paidReport: data.is_paid ? normalizeBackendPaidReport(data.paid_report) : null,
+    };
+  } catch (err) {
+    console.warn('Backend VIN search log error:', err);
+    return null;
   }
 };
 
 /**
- * Option 1: Free Instant Vehicle Check
- * Combines NHTSA vPIC Specs + Safety Recalls + Known Mechanical Complaints + Oga Mechanic Repair History & Marketplace Match
+ * Free Instant VIN Check:
+ * 1. Decodes NHTSA Specs (40-60+ fields), Safety Recalls, and Owner Complaints
+ * 2. Calls POST /api/v1/vehicles/vin-history/search/ to log search, fetch Oga Mechanic repair history,
+ *    dynamic report_price, and any already-unlocked paid_report
+ * 3. Checks Oga Mechanic Marketplace for a matching listing
  */
 export const fetchFreeVINReport = async (rawVin: string): Promise<FreeVINReport> => {
   const { valid, error, clean } = validateVIN(rawVin);
@@ -368,42 +662,50 @@ export const fetchFreeVINReport = async (rawVin: string): Promise<FreeVINReport>
     throw new Error(error || 'Invalid VIN');
   }
 
-  // Run VIN spec decode and Oga Mechanic backend check in parallel
-  const [specsResult, ogaResult] = await Promise.allSettled([
+  // Step 1: Decode NHTSA specs and check marketplace match in parallel
+  const [specsResult, marketResult] = await Promise.allSettled([
     decodeNHTSASpecs(clean),
-    fetchOgaMechanicData(clean),
+    fetchMarketplaceMatch(clean),
   ]);
 
   const specs = specsResult.status === 'fulfilled' ? specsResult.value : null;
-  const ogaData =
-    ogaResult.status === 'fulfilled'
-      ? ogaResult.value
-      : { marketplaceMatch: null, ogaRepairHistory: [] };
+  const marketData =
+    marketResult.status === 'fulfilled'
+      ? marketResult.value
+      : { marketplaceMatch: null, listingRepairHistory: [] };
 
-  if (!specs && !ogaData.marketplaceMatch && ogaData.ogaRepairHistory.length === 0) {
+  // Step 2: Log search on Django backend + fetch recalls & complaints in parallel
+  const [backendResult, recallsRes, complaintsRes] = await Promise.allSettled([
+    logVINSearchOnBackend(clean, specs),
+    specs?.make && specs?.model && specs?.modelYear
+      ? fetchNHTSARecalls(specs.make, specs.model, specs.modelYear)
+      : Promise.resolve([]),
+    specs?.make && specs?.model && specs?.modelYear
+      ? fetchNHTSAComplaints(specs.make, specs.model, specs.modelYear)
+      : Promise.resolve({ complaints: [], topComponents: [] }),
+  ]);
+
+  const backendData = backendResult.status === 'fulfilled' ? backendResult.value : null;
+  const recalls = recallsRes.status === 'fulfilled' ? recallsRes.value : [];
+  const complaints = complaintsRes.status === 'fulfilled' ? complaintsRes.value.complaints : [];
+  const topComplaintComponents =
+    complaintsRes.status === 'fulfilled' ? complaintsRes.value.topComponents : [];
+
+  // Merge repair history (prefer backend /search/ list, fallback to listing detail)
+  const ogaRepairHistory =
+    backendData && backendData.ogaRepairHistory.length > 0
+      ? backendData.ogaRepairHistory
+      : marketData.listingRepairHistory;
+
+  if (
+    !specs &&
+    !marketData.marketplaceMatch &&
+    ogaRepairHistory.length === 0 &&
+    !backendData?.isPaid
+  ) {
     throw new Error(
       'We could not decode this VIN or find any records for it. Please double-check all 17 characters.'
     );
-  }
-
-  // If we decoded Make/Model/Year, fetch NHTSA Recalls & Owner Complaints in parallel
-  let recalls: SafetyRecallItem[] = [];
-  let complaints: OwnerComplaintItem[] = [];
-  let topComplaintComponents: ComponentIssueStat[] = [];
-
-  if (specs?.make && specs?.model && specs?.modelYear) {
-    const [recallsRes, complaintsRes] = await Promise.allSettled([
-      fetchNHTSARecalls(specs.make, specs.model, specs.modelYear),
-      fetchNHTSAComplaints(specs.make, specs.model, specs.modelYear),
-    ]);
-
-    if (recallsRes.status === 'fulfilled') {
-      recalls = recallsRes.value;
-    }
-    if (complaintsRes.status === 'fulfilled') {
-      complaints = complaintsRes.value.complaints;
-      topComplaintComponents = complaintsRes.value.topComponents;
-    }
   }
 
   return {
@@ -412,342 +714,135 @@ export const fetchFreeVINReport = async (rawVin: string): Promise<FreeVINReport>
     recalls,
     complaints,
     topComplaintComponents,
-    ogaRepairHistory: ogaData.ogaRepairHistory,
-    marketplaceMatch: ogaData.marketplaceMatch,
+    ogaRepairHistory,
+    marketplaceMatch: marketData.marketplaceMatch,
+    isPaid: Boolean(backendData?.isPaid),
+    reportPrice: backendData?.reportPrice || 3000,
+    currency: backendData?.currency || 'NGN',
+    paidReport: backendData?.paidReport || null,
     fetchedAt: new Date().toISOString(),
   };
 };
 
-const safeArray = (val: any): any[] => (Array.isArray(val) ? val : []);
+/**
+ * GET /api/v1/vehicles/vin-history/my-reports/
+ */
+export const fetchMyVINReports = async (
+  paidOnly = false,
+  limit = 20
+): Promise<BackendVINHistoryItem[]> => {
+  try {
+    const params = new URLSearchParams();
+    if (paidOnly) params.append('paid_only', 'true');
+    if (limit) params.append('limit', String(limit));
+
+    const res = await api.get<any>(
+      `${SERVICE_ENDPOINTS.VIN_HISTORY_MY_REPORTS}?${params.toString()}`
+    );
+    const list = res?.data?.data;
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    console.warn('Failed to fetch VIN reports:', err);
+    return [];
+  }
+};
 
 /**
- * Option 2: Full Vehicle History Check via VehicleDatabases.com
- * Calls active endpoints: /auction/{vin}, /title-check/{vin}, /stolen-check/{vin}, /saleshistory/{vin}
- * Note: VehicleDatabases returns HTTP 400 ("Record(s) were not found") when a car has no negative/auction/theft records.
+ * DELETE /api/v1/vehicles/vin-history/my-reports/{vin}/
  */
-export const fetchPremiumVINHistory = async (rawVin: string): Promise<PremiumVINHistory> => {
-  const apiKey = ENV_CONFIG.VEHICLE_DATABASES_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('PREMIUM_KEY_MISSING');
+export const deleteUnpaidVINSearch = async (vin: string): Promise<boolean> => {
+  try {
+    const clean = cleanVIN(vin);
+    await api.delete(SERVICE_ENDPOINTS.VIN_HISTORY_DELETE(clean));
+    return true;
+  } catch (err: any) {
+    const msg = err?.response?.data?.message || 'Could not remove this VIN search.';
+    throw new Error(msg);
   }
+};
 
+/**
+ * POST /api/v1/vehicles/vin-history/initiate/
+ */
+export const initiateVINPayment = async (rawVin: string): Promise<InitiateVINPaymentResult> => {
   const { valid, error, clean } = validateVIN(rawVin);
   if (!valid) {
     throw new Error(error || 'Invalid VIN');
   }
 
-  const headers = {
-    'x-AuthKey': apiKey,
-    Accept: 'application/json',
-  };
+  try {
+    const res = await api.post<any>(SERVICE_ENDPOINTS.VIN_HISTORY_INITIATE, { vin: clean });
+    const data = res?.data?.data || {};
 
-  const [auctionRes, titleRes, stolenRes, salesRes] = await Promise.allSettled([
-    fetchWithTimeout(
-      `https://api.vehicledatabases.com/auction/${encodeURIComponent(clean)}`,
-      { headers },
-      18000
-    ),
-    fetchWithTimeout(
-      `https://api.vehicledatabases.com/title-check/${encodeURIComponent(clean)}`,
-      { headers },
-      18000
-    ),
-    fetchWithTimeout(
-      `https://api.vehicledatabases.com/stolen-check/${encodeURIComponent(clean)}`,
-      { headers },
-      18000
-    ),
-    fetchWithTimeout(
-      `https://api.vehicledatabases.com/saleshistory/${encodeURIComponent(clean)}`,
-      { headers },
-      18000
-    ),
-  ]);
-
-  let auctionJson: any = null;
-  let titleJson: any = null;
-  let stolenJson: any = null;
-  let salesJson: any = null;
-  let validEndpointResponses = 0;
-  let authErrors = 0;
-
-  const inspectResponse = async (
-    settled: PromiseSettledResult<Response>
-  ): Promise<any | null> => {
-    if (settled.status !== 'fulfilled') return null;
-    const res = settled.value;
-    if (res.status === 401 || res.status === 403) {
-      authErrors += 1;
-      return null;
+    if (data.already_paid) {
+      return {
+        alreadyPaid: true,
+        paidReport: normalizeBackendPaidReport(data.paid_report),
+      };
     }
-    if (res.status === 400 || res.status === 404) {
-      // VehicleDatabases returns 400 when no negative/auction/theft records exist for this VIN
-      validEndpointResponses += 1;
-      return null;
+
+    if (!data.authorization_url) {
+      throw new Error(res?.data?.message || 'Could not start Paystack checkout.');
     }
-    if (res.ok) {
-      validEndpointResponses += 1;
-      try {
-        return await res.json();
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  };
-
-  auctionJson = await inspectResponse(auctionRes);
-  titleJson = await inspectResponse(titleRes);
-  stolenJson = await inspectResponse(stolenRes);
-  salesJson = await inspectResponse(salesRes);
-
-  if (validEndpointResponses === 0) {
-    if (authErrors > 0) {
-      throw new Error('Vehicle History API key is invalid or out of credits.');
-    }
-    throw new Error(
-      'Vehicle history provider did not respond in time. Please try again in a moment.'
-    );
-  }
-
-  const aData = auctionJson?.data || auctionJson || {};
-  const tData = titleJson?.data || titleJson || {};
-  const stData = stolenJson?.data || stolenJson || {};
-  const sData = salesJson?.data || salesJson || {};
-
-  // Parse title brands
-  const rawTitleBrands = [
-    ...safeArray(tData.title_brands || tData.brands || tData.records || tData.title_checks),
-    ...safeArray(tData.junk_salvage_insurance),
-  ];
-  const titleBrands: string[] = rawTitleBrands
-    .map((b: any) =>
-      typeof b === 'string'
-        ? b
-        : b?.brand || b?.name || b?.title || b?.status || b?.description || ''
-    )
-    .filter(Boolean);
-
-  // Parse accidents / damage records
-  const rawAccidents = [
-    ...safeArray(tData.accidents || tData.accident_history || tData.damage_records),
-    ...safeArray(sData.accidents || sData.damage_records),
-  ];
-  const accidents: PremiumAccidentRecord[] = rawAccidents.map((acc: any) => ({
-    date: acc.date || acc.accident_date || acc.incident_date,
-    location: acc.location || [acc.city, acc.state].filter(Boolean).join(', '),
-    severity: acc.severity || acc.damage_severity,
-    description: acc.description || acc.details || acc.summary,
-    damageArea: acc.damage_area || acc.point_of_impact,
-  }));
-
-  // Parse odometer readings (from title-check or sales history)
-  const rawSales = Array.isArray(sData)
-    ? sData
-    : safeArray(sData.sales || sData.records || sData.history);
-
-  const rawOdometer = [
-    ...safeArray(tData.odometer || tData.odometer_records || tData.mileage_records),
-    ...rawSales
-      .filter((s: any) => s?.odometer || s?.mileage)
-      .map((s: any) => ({
-        date: s.date || s.sale_date || s.listing_date,
-        mileage: s.odometer || s.mileage,
-        source: s.seller || s.dealer || s.source || 'Sales Listing',
-      })),
-  ];
-  const odometerRecords: PremiumOdometerRecord[] = rawOdometer.map((odo: any) => ({
-    date: odo.date || odo.reading_date,
-    mileage: odo.mileage || odo.odometer || odo.value,
-    unit: odo.unit || 'mi',
-    source: odo.source || odo.state,
-    status: odo.status,
-  }));
-
-  // Parse service / sales history records
-  const rawService = safeArray(
-    tData.service_records || tData.maintenance_records || tData.repair_records
-  );
-  const serviceRecords: PremiumServiceRecord[] = rawService.map((svc: any) => ({
-    date: svc.date || svc.service_date,
-    mileage: svc.mileage || svc.odometer,
-    location: svc.location || svc.dealer_name,
-    description:
-      svc.description ||
-      (Array.isArray(svc.services) ? svc.services.join(', ') : svc.details) ||
-      'Service record',
-  }));
-
-  // Parse theft records from /stolen-check/{vin}
-  const rawTheft = Array.isArray(stData)
-    ? stData
-    : safeArray(stData.theft_records || stData.stolen_records || stData.records);
-  const theftDetails: string[] = rawTheft
-    .map((t: any) =>
-      typeof t === 'string'
-        ? t
-        : [t.status, t.date, t.location].filter(Boolean).join(' • ')
-    )
-    .filter(Boolean);
-
-  // Parse auction records (Copart / IAAI / etc.)
-  const rawAuctions = Array.isArray(aData)
-    ? aData
-    : safeArray(aData.auctions || aData.records || (aData.vin || aData.images ? [aData] : []));
-
-  const auctionRecords: PremiumAuctionRecord[] = rawAuctions.map((auc: any) => {
-    const rawImages = safeArray(auc.images || auc.photos || auc.photo_urls);
-    const photos = rawImages
-      .map((img: any) => (typeof img === 'string' ? img : img?.url || img?.link || ''))
-      .filter((u: string) => u.startsWith('https://'));
 
     return {
-      auctionName: auc.auction_name || auc.seller || auc.source || 'Auto Auction',
-      saleDate: auc.sale_date || auc.date,
-      salePrice: auc.price || auc.sale_price || auc.bid,
-      odometer: auc.odometer || auc.mileage,
-      primaryDamage: auc.primary_damage || auc.damage,
-      secondaryDamage: auc.secondary_damage,
-      condition: auc.condition || auc.title_status || auc.status,
-      location: auc.location || [auc.city, auc.state].filter(Boolean).join(', '),
-      photos,
+      alreadyPaid: false,
+      authorizationUrl: data.authorization_url,
+      reference: data.reference,
+      amount: Number(data.amount || 3000),
+      currency: data.currency || 'NGN',
     };
-  });
-
-  const salvageKeywords = ['salvage', 'flood', 'junk', 'rebuilt', 'total loss', 'fire', 'hail'];
-  const hasSalvageOrFlood =
-    titleBrands.some((b) => salvageKeywords.some((k) => b.toLowerCase().includes(k))) ||
-    auctionRecords.some((a) =>
-      salvageKeywords.some((k) =>
-        `${a.condition || ''} ${a.primaryDamage || ''}`.toLowerCase().includes(k)
-      )
-    );
-
-  const hasOdometerIssue = odometerRecords.some((o) =>
-    `${o.status || ''}`.toLowerCase().includes('rollback')
-  );
-
-  return {
-    provider: 'vehicledatabases',
-    titleStatus: hasSalvageOrFlood
-      ? 'Salvage / Branded Title Alert'
-      : titleBrands.length > 0
-      ? titleBrands[0]
-      : 'Clean Title',
-    hasSalvageOrFlood,
-    hasAccidentRecord: accidents.length > 0,
-    hasTheftRecord: theftDetails.length > 0,
-    hasOdometerIssue,
-    titleBrands,
-    accidents,
-    odometerRecords,
-    auctionRecords,
-    serviceRecords,
-    theftDetails,
-  };
-};
-
-// ============================================================================
-// Local Cache for Recent VIN Checks (AsyncStorage) + Barcode & Share Helpers
-// ============================================================================
-
-const RECENT_VIN_STORAGE_KEY = '@oga_mechanic_recent_vin_checks_v1';
-const MAX_RECENT_VINS = 3;
-
-export interface CachedVINCheck {
-  vin: string;
-  title: string;
-  subtitle: string;
-  checkedAt: string;
-  report: FreeVINReport;
-  premiumHistory: PremiumVINHistory | null;
-}
-
-export const getRecentVINChecks = async (): Promise<CachedVINCheck[]> => {
-  try {
-    const raw = await AsyncStorage.getItem(RECENT_VIN_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-export const saveRecentVINCheck = async (
-  report: FreeVINReport,
-  premiumHistory: PremiumVINHistory | null = null
-): Promise<CachedVINCheck[]> => {
-  try {
-    const existing = await getRecentVINChecks();
-    const prevEntry = existing.find((item) => item.vin === report.vin);
-
-    const title = report.specs
-      ? [report.specs.modelYear, report.specs.make, report.specs.model]
-          .filter(Boolean)
-          .join(' ')
-      : report.marketplaceMatch?.listing?.name || 'Vehicle Report';
-
-    const subtitle = report.specs
-      ? [report.specs.trim || report.specs.series, report.specs.engineSummary !== 'N/A' ? report.specs.engineSummary : '']
-          .filter(Boolean)
-          .join(' • ')
-      : 'Oga Mechanic Record';
-
-    // Trim stored complaint arrays slightly so AsyncStorage stays fast and compact
-    const compactReport: FreeVINReport = {
-      ...report,
-      topComplaintComponents: report.topComplaintComponents.map((c) => ({
-        ...c,
-        reports: c.reports ? c.reports.slice(0, 25) : [],
-      })),
-    };
-
-    const entry: CachedVINCheck = {
-      vin: report.vin,
-      title,
-      subtitle,
-      checkedAt: new Date().toISOString(),
-      report: compactReport,
-      // Preserve previously fetched premium history so users never waste a paid credit
-      premiumHistory: premiumHistory ?? prevEntry?.premiumHistory ?? null,
-    };
-
-    const updated = [
-      entry,
-      ...existing.filter((item) => item.vin !== report.vin),
-    ].slice(0, MAX_RECENT_VINS);
-
-    await AsyncStorage.setItem(RECENT_VIN_STORAGE_KEY, JSON.stringify(updated));
-    return updated;
-  } catch {
-    return [];
-  }
-};
-
-export const removeRecentVINCheck = async (vin: string): Promise<CachedVINCheck[]> => {
-  try {
-    const existing = await getRecentVINChecks();
-    const updated = existing.filter((item) => item.vin !== vin);
-    await AsyncStorage.setItem(RECENT_VIN_STORAGE_KEY, JSON.stringify(updated));
-    return updated;
-  } catch {
-    return [];
-  }
-};
-
-export const clearRecentVINChecks = async (): Promise<void> => {
-  try {
-    await AsyncStorage.removeItem(RECENT_VIN_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
+  } catch (err: any) {
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      'Unable to initialize payment. Please try again.';
+    throw new Error(msg);
   }
 };
 
 /**
- * Extracts a valid 17-character ISO 3779 VIN from a scanned barcode string.
- * Handles 18-character door-jamb barcodes that start with a leading 'I' (Import prefix).
+ * POST /api/v1/vehicles/vin-history/verify/
  */
+export const verifyVINPayment = async (
+  rawVin: string,
+  reference: string
+): Promise<VerifyVINPaymentResult> => {
+  const { valid, error, clean } = validateVIN(rawVin);
+  if (!valid) {
+    throw new Error(error || 'Invalid VIN');
+  }
+
+  try {
+    const res = await api.post<any>(SERVICE_ENDPOINTS.VIN_HISTORY_VERIFY, {
+      vin: clean,
+      reference,
+    });
+    const data = res?.data?.data || {};
+    const normalized = normalizeBackendPaidReport(data.paid_report || {});
+    if (!normalized) {
+      throw new Error('Payment verified, but report data could not be parsed.');
+    }
+
+    return {
+      vin: data.vin || clean,
+      isPaid: Boolean(data.is_paid ?? true),
+      paidAt: data.paid_at || null,
+      paidReport: normalized,
+    };
+  } catch (err: any) {
+    const msg =
+      err?.response?.data?.message ||
+      err?.message ||
+      'Could not verify payment yet. Tap retry to verify again.';
+    throw new Error(msg);
+  }
+};
+
+// ============================================================================
+// Barcode Extractor & WhatsApp-Ready Share Formatter
+// ============================================================================
+
 export const extractVINFromBarcode = (rawBarcode: string): string | null => {
   const cleaned = cleanVIN(rawBarcode);
   if (cleaned.length === 18 && cleaned.startsWith('I')) {
@@ -764,9 +859,6 @@ export const extractVINFromBarcode = (rawBarcode: string): string | null => {
   return null;
 };
 
-/**
- * Formats a clean, WhatsApp-friendly summary of the VIN Check report.
- */
 export const formatVINReportForShare = (
   report: FreeVINReport,
   premium?: PremiumVINHistory | null
@@ -844,65 +936,4 @@ export const formatVINReportForShare = (
   lines.push('');
   lines.push(`Verified on Oga Mechanic App`);
   return lines.join('\n');
-};
-
-// ============================================================================
-// Client-Side Anti-Abuse Rate Limiter (Cooldown + Hourly/Daily Quotas)
-// ============================================================================
-
-const RATE_LIMIT_KEY = '@oga_mechanic_vin_rate_limit_v1';
-
-interface RateLimitState {
-  lastLookupAt: number;
-  freeTimestamps: number[];
-  proTimestamps: number[];
-}
-
-export const checkVINRateLimit = async (
-  kind: 'free' | 'pro'
-): Promise<{ allowed: boolean; message?: string }> => {
-  try {
-    const now = Date.now();
-    const raw = await AsyncStorage.getItem(RATE_LIMIT_KEY);
-    const state: RateLimitState = raw
-      ? JSON.parse(raw)
-      : { lastLookupAt: 0, freeTimestamps: [], proTimestamps: [] };
-
-    // 2-second cooldown between consecutive lookups
-    if (now - state.lastLookupAt < 2000) {
-      return {
-        allowed: false,
-        message: 'Please wait a moment before running another VIN lookup.',
-      };
-    }
-
-    const oneHourAgo = now - 60 * 60 * 1000;
-    const oneDayAgo = now - 24 * 60 * 60 * 1000;
-
-    state.freeTimestamps = (state.freeTimestamps || []).filter((t) => t > oneHourAgo);
-    state.proTimestamps = (state.proTimestamps || []).filter((t) => t > oneDayAgo);
-
-    if (kind === 'free' && state.freeTimestamps.length >= 15) {
-      return {
-        allowed: false,
-        message: 'Hourly VIN lookup limit reached (15/hr). Please try again later.',
-      };
-    }
-
-    if (kind === 'pro' && state.proTimestamps.length >= 5) {
-      return {
-        allowed: false,
-        message: 'Daily Pro History Check limit reached (5/day).',
-      };
-    }
-
-    state.lastLookupAt = now;
-    if (kind === 'free') state.freeTimestamps.push(now);
-    if (kind === 'pro') state.proTimestamps.push(now);
-
-    await AsyncStorage.setItem(RATE_LIMIT_KEY, JSON.stringify(state));
-    return { allowed: true };
-  } catch {
-    return { allowed: true };
-  }
 };

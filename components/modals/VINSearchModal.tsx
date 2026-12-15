@@ -17,6 +17,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from "expo-camera";
+import { WebView } from "react-native-webview";
 import {
   XMarkIcon,
   WrenchScrewdriverIcon,
@@ -51,25 +52,24 @@ import { router } from "expo-router";
 import { routes } from "@/constants/routes";
 import { RepairHistoryItem } from "@/lib/api/products";
 import {
-  CachedVINCheck,
-  checkVINRateLimit,
+  BackendVINHistoryItem,
   cleanVIN,
-  clearRecentVINChecks,
   ComponentIssueStat,
+  deleteUnpaidVINSearch,
   extractVINFromBarcode,
   fetchFreeVINReport,
-  fetchPremiumVINHistory,
+  fetchMyVINReports,
   formatVINReportForShare,
   FreeVINReport,
-  getRecentVINChecks,
-  isPremiumVINHistoryConfigured,
+  initiateVINPayment,
+  normalizeBackendPaidReport,
   OwnerComplaintItem,
   PremiumVINHistory,
   QUICK_SAMPLE_VINS,
-  removeRecentVINCheck,
   SafetyRecallItem,
-  saveRecentVINCheck,
+  SpecCategoryGroup,
   validateVIN,
+  verifyVINPayment,
 } from "@/utils/vinHistoryService";
 
 interface VINSearchModalProps {
@@ -305,25 +305,75 @@ const RecallCard: React.FC<{ recall: SafetyRecallItem }> = ({ recall }) => {
   );
 };
 
-const SpecRow: React.FC<{ label: string; value?: string; isLast?: boolean }> = ({
-  label,
-  value,
-  isLast = false,
-}) => (
+const SpecRow: React.FC<{
+  label: string;
+  value?: string;
+  isLast?: boolean;
+  multiline?: boolean;
+}> = ({ label, value, isLast = false, multiline = false }) => (
   <View
-    className={`flex-row items-center justify-between py-3 ${
+    className={`flex-row items-start justify-between py-3 ${
       isLast ? "" : "border-b border-gray-100"
     }`}
   >
-    <Text className="text-xs text-gray-500 font-NunitoMedium">{label}</Text>
+    <Text className="text-xs text-gray-500 font-NunitoMedium flex-1 pr-3">
+      {label}
+    </Text>
     <Text
-      className="text-xs text-gray-900 font-NunitoBold text-right flex-1 ml-4"
-      numberOfLines={1}
+      className="text-xs text-gray-900 font-NunitoBold text-right flex-1"
+      numberOfLines={multiline ? undefined : 2}
     >
       {value && value.trim() ? value : "—"}
     </Text>
   </View>
 );
+
+const SpecCategoryAccordion: React.FC<{
+  group: SpecCategoryGroup;
+  defaultExpanded?: boolean;
+}> = ({ group, defaultExpanded = false }) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  return (
+    <View className="mb-3 bg-white rounded-2xl border border-gray-200/80 overflow-hidden">
+      <TouchableOpacity
+        onPress={() => setExpanded((prev) => !prev)}
+        activeOpacity={0.75}
+        className="px-4 py-3.5 flex-row items-center justify-between"
+      >
+        <Text className="text-sm font-NunitoBold text-gray-900 flex-1 pr-2">
+          {group.category}
+        </Text>
+        <View className="flex-row items-center">
+          <View className="bg-gray-100 px-2.5 py-0.5 rounded-full mr-2">
+            <Text className="text-[11px] font-NunitoBold text-gray-600">
+              {group.items.length}
+            </Text>
+          </View>
+          {expanded ? (
+            <ChevronUpIcon size={17} color="#9CA3AF" />
+          ) : (
+            <ChevronDownIcon size={17} color="#9CA3AF" />
+          )}
+        </View>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View className="px-4 pb-2 border-t border-gray-100 bg-[#F8F9FA]/60">
+          {group.items.map((item, idx) => (
+            <SpecRow
+              key={`${item.label}-${idx}`}
+              label={item.label}
+              value={item.value}
+              isLast={idx === group.items.length - 1}
+              multiline={item.value.length > 40}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+};
 
 const ComplaintReportCard: React.FC<{ item: OwnerComplaintItem; showComponent?: boolean }> = ({
   item,
@@ -480,15 +530,27 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
   const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const [copiedFullReport, setCopiedFullReport] = useState(false);
 
-  // Recent cached checks (AsyncStorage)
-  const [recentChecks, setRecentChecks] = useState<CachedVINCheck[]>([]);
+  // Recent checks & purchased reports from Django backend (/my-reports/)
+  const [recentChecks, setRecentChecks] = useState<BackendVINHistoryItem[]>([]);
+  const [isLoadingRecents, setIsLoadingRecents] = useState(false);
   const [showAllRecents, setShowAllRecents] = useState(false);
 
-  // Option 2 (Paid Full History) state
+  // Paid VIN History + Paystack WebView state
   const [premiumHistory, setPremiumHistory] = useState<PremiumVINHistory | null>(null);
   const [isLoadingPremium, setIsLoadingPremium] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [premiumError, setPremiumError] = useState<string | null>(null);
-  const [premiumNeedsKey, setPremiumNeedsKey] = useState(false);
+  const [paystackSession, setPaystackSession] = useState<{
+    url: string;
+    reference: string;
+    amount: number;
+    vin: string;
+  } | null>(null);
+  const [pendingVerifyRef, setPendingVerifyRef] = useState<{
+    vin: string;
+    reference: string;
+  } | null>(null);
+  const hasHandledPaystackCallbackRef = useRef(false);
 
   // Camera VIN Barcode Scanner state
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -497,39 +559,35 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
 
   const autoRanInitialVinRef = useRef<string | null>(null);
 
+  const loadBackendRecents = async () => {
+    setIsLoadingRecents(true);
+    try {
+      const list = await fetchMyVINReports(false, 20);
+      setRecentChecks(list);
+    } finally {
+      setIsLoadingRecents(false);
+    }
+  };
+
   useEffect(() => {
     if (isVisible) {
-      getRecentVINChecks().then((recents) => {
-        setRecentChecks(recents);
-        if (initialVin && autoRanInitialVinRef.current !== initialVin) {
-          const cleaned = cleanVIN(initialVin);
-          if (cleaned) {
-            setVin(cleaned);
-            if (validateVIN(cleaned).valid) {
-              autoRanInitialVinRef.current = initialVin;
-              // Check cache first before hitting API
-              const cached = recents.find((c) => c.vin === cleaned);
-              if (cached) {
-                setReport(cached.report);
-                setPremiumHistory(cached.premiumHistory);
-                setActiveTab(
-                  cached.report.ogaRepairHistory.length > 0 || cached.premiumHistory
-                    ? "repairs"
-                    : "overview"
-                );
-              } else {
-                handleSubmit(cleaned);
-              }
-            }
+      loadBackendRecents();
+      if (initialVin && autoRanInitialVinRef.current !== initialVin) {
+        const cleaned = cleanVIN(initialVin);
+        if (cleaned) {
+          setVin(cleaned);
+          if (validateVIN(cleaned).valid) {
+            autoRanInitialVinRef.current = initialVin;
+            handleSubmit(cleaned);
           }
         }
-      });
+      }
     } else {
       autoRanInitialVinRef.current = null;
     }
   }, [isVisible, initialVin]);
 
-  const handleSubmit = async (vinOverride?: string, forceRefresh = false) => {
+  const handleSubmit = async (vinOverride?: string) => {
     const candidate = vinOverride ?? vin;
     const validation = validateVIN(candidate);
     if (!validation.valid) {
@@ -537,52 +595,20 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
       return;
     }
 
-    // Instant load from local cache if available and not forcing refresh
-    if (!forceRefresh) {
-      const cached = recentChecks.find((c) => c.vin === validation.clean);
-      if (cached) {
-        setVin(cached.vin);
-        setReport(cached.report);
-        setPremiumHistory(cached.premiumHistory);
-        setError(null);
-        setPremiumError(null);
-        setPremiumNeedsKey(false);
-        setActiveTab(
-          cached.report.ogaRepairHistory.length > 0 || cached.premiumHistory
-            ? "repairs"
-            : "overview"
-        );
-        try {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        } catch {}
-        return;
-      }
-    }
-
-    const rateCheck = await checkVINRateLimit("free");
-    if (!rateCheck.allowed) {
-      setError(rateCheck.message || "Too many lookups. Please wait a moment.");
-      return;
-    }
-
     setVin(validation.clean);
     setIsLoading(true);
     setError(null);
-    if (!forceRefresh) {
-      setPremiumHistory(null);
-    }
     setPremiumError(null);
-    setPremiumNeedsKey(false);
+    setPendingVerifyRef(null);
 
     try {
       const result = await fetchFreeVINReport(validation.clean);
-      const updatedRecents = await saveRecentVINCheck(
-        result,
-        forceRefresh ? premiumHistory : null
-      );
-      setRecentChecks(updatedRecents);
       setReport(result);
-      setActiveTab(result.ogaRepairHistory.length > 0 ? "repairs" : "overview");
+      setPremiumHistory(result.paidReport || null);
+      setActiveTab(
+        result.ogaRepairHistory.length > 0 || result.isPaid ? "repairs" : "overview"
+      );
+      loadBackendRecents();
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
@@ -593,32 +619,22 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
     }
   };
 
-  const handleOpenRecent = (item: CachedVINCheck) => {
-    setVin(item.vin);
-    setReport(item.report);
-    setPremiumHistory(item.premiumHistory);
-    setError(null);
-    setPremiumError(null);
-    setPremiumNeedsKey(false);
-    setActiveTab(
-      item.report.ogaRepairHistory.length > 0 || item.premiumHistory
-        ? "repairs"
-        : "overview"
-    );
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+  const handleOpenRecent = (item: BackendVINHistoryItem) => {
+    // Pre-populate paid_report if already unlocked, and run fresh NHTSA + backend sync
+    if (item.is_paid && item.paid_report) {
+      const normalized = normalizeBackendPaidReport(item.paid_report);
+      setPremiumHistory(normalized);
+    }
+    handleSubmit(item.vin);
   };
 
   const handleRemoveRecent = async (vinToRemove: string) => {
-    const updated = await removeRecentVINCheck(vinToRemove);
-    setRecentChecks(updated);
-  };
-
-  const handleClearAllRecents = async () => {
-    await clearRecentVINChecks();
-    setRecentChecks([]);
-    setShowAllRecents(false);
+    try {
+      await deleteUnpaidVINSearch(vinToRemove);
+      setRecentChecks((prev) => prev.filter((item) => item.vin !== vinToRemove));
+    } catch (err: any) {
+      setError(err?.message || "Could not delete this VIN search.");
+    }
   };
 
   const handlePasteFromClipboard = async () => {
@@ -735,40 +751,92 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
     }
   };
 
-  const handleRunPremiumCheck = async () => {
-    if (!report) return;
+  const handleVerifyPayment = async (targetVin: string, reference: string) => {
+    setIsVerifyingPayment(true);
     setPremiumError(null);
+    setPendingVerifyRef({ vin: targetVin, reference });
 
-    if (!isPremiumVINHistoryConfigured()) {
-      setPremiumNeedsKey(true);
-      return;
-    }
-
-    const rateCheck = await checkVINRateLimit("pro");
-    if (!rateCheck.allowed) {
-      setPremiumError(rateCheck.message || "Daily Pro lookup limit reached.");
-      return;
-    }
-
-    setIsLoadingPremium(true);
-    setPremiumNeedsKey(false);
     try {
-      const data = await fetchPremiumVINHistory(report.vin);
-      setPremiumHistory(data);
-      const updated = await saveRecentVINCheck(report, data);
-      setRecentChecks(updated);
+      const verified = await verifyVINPayment(targetVin, reference);
+      setPremiumHistory(verified.paidReport);
+      setPendingVerifyRef(null);
+      setReport((prev) =>
+        prev ? { ...prev, isPaid: true, paidReport: verified.paidReport } : prev
+      );
+      loadBackendRecents();
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
     } catch (err: any) {
-      if (err?.message === "PREMIUM_KEY_MISSING") {
-        setPremiumNeedsKey(true);
-      } else {
-        setPremiumError(err?.message || "Could not load external vehicle history.");
+      setPremiumError(
+        err?.message || "Payment received, but verification failed. Tap Retry to verify."
+      );
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
+
+  const handleRunPremiumCheck = async () => {
+    if (!report) return;
+    setPremiumError(null);
+    setIsLoadingPremium(true);
+
+    try {
+      const initResult = await initiateVINPayment(report.vin);
+
+      if (initResult.alreadyPaid && initResult.paidReport) {
+        setPremiumHistory(initResult.paidReport);
+        setReport((prev) =>
+          prev ? { ...prev, isPaid: true, paidReport: initResult.paidReport || null } : prev
+        );
+        loadBackendRecents();
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } catch {}
+        return;
       }
+
+      if (initResult.authorizationUrl && initResult.reference) {
+        hasHandledPaystackCallbackRef.current = false;
+        setPaystackSession({
+          url: initResult.authorizationUrl,
+          reference: initResult.reference,
+          amount: initResult.amount || report.reportPrice || 3000,
+          vin: report.vin,
+        });
+      }
+    } catch (err: any) {
+      setPremiumError(err?.message || "Could not start Paystack payment. Please try again.");
     } finally {
       setIsLoadingPremium(false);
     }
+  };
+
+  const handlePaystackCallbackUrl = (url: string): boolean => {
+    if (!paystackSession || hasHandledPaystackCallbackRef.current) return false;
+    const lower = url.toLowerCase();
+
+    if (lower.startsWith("ogamechanic://vin-payment-callback")) {
+      hasHandledPaystackCallbackRef.current = true;
+      const queryString = url.split("?")[1] || "";
+      const searchParams = new URLSearchParams(queryString);
+      const refFromUrl =
+        searchParams.get("reference") || searchParams.get("trxref") || paystackSession.reference;
+      const statusFromUrl = (searchParams.get("status") || "").toLowerCase();
+      const sessionVin = paystackSession.vin;
+
+      setPaystackSession(null);
+
+      if (statusFromUrl === "cancelled" || statusFromUrl === "failed") {
+        setPremiumError("Payment was cancelled. You were not charged.");
+        return true;
+      }
+
+      handleVerifyPayment(sessionVin, refFromUrl);
+      return true;
+    }
+
+    return false;
   };
 
   const handleViewListing = () => {
@@ -813,11 +881,13 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
     setActiveTab("overview");
     setPremiumHistory(null);
     setPremiumError(null);
-    setPremiumNeedsKey(false);
+    setPendingVerifyRef(null);
+    setPaystackSession(null);
   };
 
   const handleClose = () => {
     setIsScannerOpen(false);
+    setPaystackSession(null);
     handleBackToSearch();
     setVin("");
     onClose();
@@ -833,7 +903,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
         .join(" ")
     : report?.marketplaceMatch?.listing?.name || "Vehicle Report";
 
-  const visibleRecents = recentChecks.slice(0, 3);
+  const visibleRecents = showAllRecents ? recentChecks : recentChecks.slice(0, 3);
 
   // --------------------------------------------------------------------------
   // Tab Renderers
@@ -887,7 +957,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
         {/* Clean Specification Sheet */}
         <View className="bg-white rounded-2xl px-4 py-2 border border-gray-200/80 mb-4">
           <Text className="text-xs font-NunitoExtraBold text-gray-400 uppercase tracking-wider pt-2 pb-1">
-            Vehicle Specifications
+            Key Specifications
           </Text>
           {specs ? (
             <>
@@ -912,6 +982,18 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
             </Text>
           )}
         </View>
+
+        {/* Full Factory Specifications Accordions (All 40-60+ free NHTSA fields) */}
+        {specs?.groupedSpecs && specs.groupedSpecs.length > 0 && (
+          <View className="mb-4">
+            <Text className="text-[11px] font-NunitoExtraBold text-gray-400 uppercase tracking-wider mb-2.5 ml-1">
+              Full Factory Details (Free)
+            </Text>
+            {specs.groupedSpecs.map((group) => (
+              <SpecCategoryAccordion key={group.category} group={group} />
+            ))}
+          </View>
+        )}
 
         {/* Nigeria Customs Duty Verification Link */}
         <TouchableOpacity
@@ -1009,35 +1091,40 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
 
               <TouchableOpacity
                 onPress={handleRunPremiumCheck}
-                disabled={isLoadingPremium}
+                disabled={isLoadingPremium || isVerifyingPayment}
                 activeOpacity={0.85}
                 className="bg-gray-900 rounded-xl py-3.5 px-4 items-center justify-center flex-row"
               >
-                {isLoadingPremium ? (
+                {isLoadingPremium || isVerifyingPayment ? (
                   <>
                     <ActivityIndicator size="small" color="#FFFFFF" />
                     <Text className="text-white text-xs font-NunitoBold ml-2">
-                      Checking Vehicle History...
+                      {isVerifyingPayment
+                        ? "Verifying Payment & Loading Report..."
+                        : "Opening Secure Paystack Checkout..."}
                     </Text>
                   </>
                 ) : (
                   <Text className="text-white text-xs font-NunitoExtraBold">
-                    Check Accident & Title History
+                    Unlock Full Report — ₦{(report.reportPrice || 3000).toLocaleString()}
                   </Text>
                 )}
               </TouchableOpacity>
             </>
           )}
 
-          {premiumNeedsKey && (
-            <View className="mt-3 bg-amber-50 rounded-xl p-3 border border-amber-200">
-              <Text className="text-xs font-NunitoBold text-amber-900 mb-0.5">
-                History Provider Not Connected
+          {pendingVerifyRef && !premiumHistory && !isVerifyingPayment && (
+            <TouchableOpacity
+              onPress={() =>
+                handleVerifyPayment(pendingVerifyRef.vin, pendingVerifyRef.reference)
+              }
+              activeOpacity={0.8}
+              className="mt-2.5 bg-emerald-50 border border-emerald-200 rounded-xl py-2.5 px-4 items-center"
+            >
+              <Text className="text-xs font-NunitoExtraBold text-emerald-800">
+                Already Paid? Retry Payment Verification
               </Text>
-              <Text className="text-[11px] text-amber-800 font-NunitoMedium leading-4">
-                Add EXPO_PUBLIC_VEHICLE_DATABASES_API_KEY in your environment config to enable live external history lookups.
-              </Text>
-            </View>
+            </TouchableOpacity>
           )}
 
           {premiumError && (
@@ -1371,6 +1458,60 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
   );
 
   // --------------------------------------------------------------------------
+  // Paystack Checkout WebView
+  // --------------------------------------------------------------------------
+  const renderPaystackCheckout = () => {
+    if (!paystackSession) return null;
+    return (
+      <SafeAreaView className="flex-1 bg-white">
+        <View className="flex-row items-center justify-between px-5 py-3.5 border-b border-gray-100">
+          <View>
+            <Text className="text-sm font-NunitoExtraBold text-gray-900">
+              Paystack Checkout
+            </Text>
+            <Text className="text-[11px] text-gray-500 font-NunitoMedium">
+              Full VIN Report • ₦{paystackSession.amount.toLocaleString()}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => {
+              setPaystackSession(null);
+              setPremiumError("Payment window closed before completion.");
+            }}
+            className="w-9 h-9 bg-gray-100 rounded-full items-center justify-center"
+          >
+            <XMarkIcon size={18} color="#374151" />
+          </TouchableOpacity>
+        </View>
+
+        <WebView
+          source={{ uri: paystackSession.url }}
+          startInLoadingState
+          renderLoading={() => (
+            <View className="absolute inset-0 items-center justify-center bg-white">
+              <ActivityIndicator size="large" color="#D30309" />
+              <Text className="text-xs text-gray-500 font-NunitoMedium mt-3">
+                Loading Paystack checkout...
+              </Text>
+            </View>
+          )}
+          onShouldStartLoadWithRequest={(req) => {
+            if (req?.url && handlePaystackCallbackUrl(req.url)) {
+              return false;
+            }
+            return true;
+          }}
+          onNavigationStateChange={(navState) => {
+            if (navState?.url) {
+              handlePaystackCallbackUrl(navState.url);
+            }
+          }}
+        />
+      </SafeAreaView>
+    );
+  };
+
+  // --------------------------------------------------------------------------
   // Main Modal Shell (Classy Full-Height Page Sheet)
   // --------------------------------------------------------------------------
   return (
@@ -1382,6 +1523,8 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
     >
       {isScannerOpen ? (
         renderScanner()
+      ) : paystackSession ? (
+        renderPaystackCheckout()
       ) : (
         <SafeAreaView className="flex-1 bg-[#F8F9FA]">
           <KeyboardAvoidingView
@@ -1410,7 +1553,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                 {report && (
                   <>
                     <TouchableOpacity
-                      onPress={() => handleSubmit(report.vin, true)}
+                      onPress={() => handleSubmit(report.vin)}
                       disabled={isLoading}
                       className="w-9 h-9 bg-gray-100 rounded-full items-center justify-center"
                     >
@@ -1690,26 +1833,24 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                   </ScrollView>
                 </View> */}
 
-                {/* Recent VIN Checks (Saved Locally in AsyncStorage — Last 2 shown by default) */}
+                {/* Recent VIN Checks & Purchased Reports (Synced from Backend) */}
                 {recentChecks.length > 0 && (
                   <View className="mb-5">
                     <View className="flex-row items-center justify-between mb-2.5 px-1">
                       <View className="flex-row items-center">
                         <ClockOutlineIcon size={15} color="#6B7280" />
                         <Text className="text-xs font-NunitoExtraBold text-gray-500 uppercase tracking-wider ml-1.5">
-                          Recent Checks
+                          Recent Checks & Reports
                         </Text>
                       </View>
-                      <TouchableOpacity onPress={handleClearAllRecents}>
-                        <Text className="text-xs font-NunitoBold text-gray-400">
-                          Clear
-                        </Text>
-                      </TouchableOpacity>
+                      {isLoadingRecents && (
+                        <ActivityIndicator size="small" color="#9CA3AF" />
+                      )}
                     </View>
 
                     {visibleRecents.map((item) => (
                       <TouchableOpacity
-                        key={item.vin}
+                        key={item.id || item.vin}
                         onPress={() => handleOpenRecent(item)}
                         activeOpacity={0.75}
                         className="bg-white rounded-2xl p-4 mb-2.5 border border-gray-200/80 flex-row items-center justify-between"
@@ -1720,12 +1861,14 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                               className="text-sm font-NunitoExtraBold text-gray-900"
                               numberOfLines={1}
                             >
-                              {item.title}
+                              {item.vehicle_title ||
+                                [item.year, item.make, item.model].filter(Boolean).join(" ") ||
+                                "Vehicle Check"}
                             </Text>
-                            {item.premiumHistory && (
-                              <View className="bg-amber-100 px-1.5 py-0.5 rounded ml-2">
-                                <Text className="text-[9px] font-NunitoExtraBold text-amber-800">
-                                  PRO
+                            {item.is_paid && (
+                              <View className="bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full ml-2">
+                                <Text className="text-[9px] font-NunitoExtraBold text-emerald-700">
+                                  Unlocked
                                 </Text>
                               </View>
                             )}
@@ -1734,19 +1877,20 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
                             {item.vin}
                           </Text>
                           <Text className="text-[11px] text-gray-400 font-NunitoMedium mt-0.5">
-                            {formatRelativeTime(item.checkedAt)} •{" "}
-                            {item.report.ogaRepairHistory.length} repairs •{" "}
-                            {item.report.recalls.length} recalls
+                            {formatRelativeTime(item.checked_at)}
+                            {item.is_paid ? " • Full history unlocked" : " • Free check"}
                           </Text>
                         </View>
                         <View className="flex-row items-center gap-2">
-                          <TouchableOpacity
-                            onPress={() => handleRemoveRecent(item.vin)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            className="p-1"
-                          >
-                            <TrashIcon size={15} color="#9CA3AF" />
-                          </TouchableOpacity>
+                          {!item.is_paid && (
+                            <TouchableOpacity
+                              onPress={() => handleRemoveRecent(item.vin)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              className="p-1"
+                            >
+                              <TrashIcon size={15} color="#9CA3AF" />
+                            </TouchableOpacity>
+                          )}
                           <ChevronRightIcon size={16} color="#9CA3AF" />
                         </View>
                       </TouchableOpacity>

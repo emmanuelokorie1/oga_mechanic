@@ -124,12 +124,13 @@ const UploadSparePart = () => {
     }
   };
 
-  const { editMode, productId, productData, formData, isEditing } = useLocalSearchParams<{
+  const { editMode, productId, productData, formData, isEditing, productRequestId } = useLocalSearchParams<{
     editMode?: string;
     productId?: string;
     productData?: string;
     formData?: string;
     isEditing?: string;
+    productRequestId?: string;
   }>();
 
   const isEditMode = editMode === 'true' || isEditing === 'true';
@@ -257,6 +258,7 @@ const UploadSparePart = () => {
           availability: values.availability,
           condition: values.condition,
           delivery_option: values.delivery_option,
+          ...(productRequestId ? { product_request_id: productRequestId } : {}),
           vehicle_compatibility: vehicleCompatibility.map(vc => ({
             make: vc.make,
             model: vc.models

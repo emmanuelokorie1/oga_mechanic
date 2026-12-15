@@ -108,6 +108,27 @@ export interface ProblemResolutionsResponse {
   data: ProblemResolution[];
 }
 
+export interface MechanicReviewInfo {
+  id: number;
+  user_id?: string;
+  full_name?: string;
+  phone_number?: string;
+  city?: string;
+  is_approved?: boolean;
+}
+
+export interface MechanicReview {
+  id: number;
+  mechanic_id: number;
+  request_id: string | null;
+  mechanic_info?: MechanicReviewInfo;
+  user: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface RespondProblemResolutionResult {
   resolution: ProblemResolution;
   new_estimated_cost: string;
@@ -201,7 +222,9 @@ export const mechanicAPI = {
   // Create mechanic review (POST /users/mechanics/{user_id}/reviews/)
   createMechanicReview: async (
     mechanicId: string,
-    payload: { data: { mechanic_id: string | number; rating: number; comment: string }; requestType?: string } | { rating: number; comment: string; [key: string]: any }
+    payload:
+      | { data: { mechanic_id: string | number; rating: number; comment: string; request_id?: string }; requestType?: string }
+      | { rating: number; comment: string; request_id?: string; repair_request_id?: string; [key: string]: any }
   ): Promise<any> => {
     const response = await api.post(`/users/mechanics/${mechanicId}/reviews/`, payload);
     return response.data;

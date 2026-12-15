@@ -465,30 +465,68 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
     if (fallbackVariant === 'seller') {
       const cardWidth = (screenWidth - 40 - 8) / 2;
       return (
-        <View className="flex-row gap-2 mb-1 mt-1">
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 4, marginTop: 4 }}>
           {/* Upload Spare Parts */}
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadSpareParts') : router.push(sellerRoutes.uploadSpareParts as any)}
-            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-[#1E293B]"
-            style={{ width: cardWidth }}
+            style={{
+              width: cardWidth,
+              height: 140,
+              borderRadius: 18,
+              padding: 12,
+              overflow: 'hidden',
+              backgroundColor: '#1E293B',
+            }}
           >
             <MaterialCommunityIcons
               name="car-cog"
               size={90}
-              color="rgba(255,255,255,0.07)"
-              style={{ position: 'absolute', right: -12, bottom: -10 }}
+              color="rgba(255,255,255,0.08)"
+              style={{ position: 'absolute', right: -12, bottom: -10, zIndex: 0 }}
             />
-            <View className="w-[34px] h-[34px] rounded-[10px] items-center justify-center bg-white/10">
-              <MaterialCommunityIcons name="cloud-upload" size={18} color="#FFFFFF" />
-            </View>
-            <View>
-              <Text className="text-[13px] text-white font-NunitoExtraBold leading-[17px] tracking-tight">
-                {'Upload Spare Parts'}
-              </Text>
-              <View className="mt-[7px] bg-primary-500 rounded-full py-1 px-[9px] flex-row items-center self-start gap-1">
-                <Text className="text-white text-[11px] font-NunitoBold">Add New</Text>
-                <MaterialCommunityIcons name="arrow-right" size={11} color="#fff" />
+            <View style={{ flex: 1, justifyContent: 'space-between', zIndex: 2 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'rgba(255,255,255,0.14)',
+                }}
+              >
+                <MaterialCommunityIcons name="cloud-upload" size={18} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: '#FFFFFF',
+                    fontFamily: 'NunitoExtraBold',
+                    lineHeight: 17,
+                  }}
+                >
+                  Upload Spare Parts
+                </Text>
+                <View
+                  style={{
+                    marginTop: 7,
+                    backgroundColor: '#D30309',
+                    borderRadius: 999,
+                    paddingVertical: 4,
+                    paddingHorizontal: 9,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    alignSelf: 'flex-start',
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontFamily: 'NunitoBold' }}>
+                    Add New
+                  </Text>
+                  <MaterialCommunityIcons name="arrow-right" size={11} color="#FFFFFF" />
+                </View>
               </View>
             </View>
           </TouchableOpacity>
@@ -497,25 +535,63 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadCars') : router.push(sellerRoutes.uploadProducts as any)}
-            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-primary-500"
-            style={{ width: cardWidth }}
+            style={{
+              width: cardWidth,
+              height: 140,
+              borderRadius: 18,
+              padding: 12,
+              overflow: 'hidden',
+              backgroundColor: '#D30309',
+            }}
           >
             <MaterialCommunityIcons
               name="car"
               size={90}
               color="rgba(255,255,255,0.12)"
-              style={{ position: 'absolute', right: -12, bottom: -10 }}
+              style={{ position: 'absolute', right: -12, bottom: -10, zIndex: 0 }}
             />
-            <View className="w-[34px] h-[34px] rounded-[10px] items-center justify-center bg-white/20">
-              <MaterialCommunityIcons name="cloud-upload" size={18} color="#FFFFFF" />
-            </View>
-            <View>
-              <Text className="text-[13px] text-white font-NunitoExtraBold leading-[17px] tracking-tight">
-                {'Upload Cars'}
-              </Text>
-              <View className="mt-[7px] bg-white rounded-full py-1 px-[9px] flex-row items-center self-start gap-1">
-                <Text className="text-primary-500 text-[11px] font-NunitoBold">Add New</Text>
-                <MaterialCommunityIcons name="arrow-right" size={11} color="#D30309" />
+            <View style={{ flex: 1, justifyContent: 'space-between', zIndex: 2 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'rgba(255,255,255,0.2)',
+                }}
+              >
+                <MaterialCommunityIcons name="cloud-upload" size={18} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: '#FFFFFF',
+                    fontFamily: 'NunitoExtraBold',
+                    lineHeight: 17,
+                  }}
+                >
+                  Upload Cars
+                </Text>
+                <View
+                  style={{
+                    marginTop: 7,
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: 999,
+                    paddingVertical: 4,
+                    paddingHorizontal: 9,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    alignSelf: 'flex-start',
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ color: '#D30309', fontSize: 11, fontFamily: 'NunitoBold' }}>
+                    Add New
+                  </Text>
+                  <MaterialCommunityIcons name="arrow-right" size={11} color="#D30309" />
+                </View>
               </View>
             </View>
           </TouchableOpacity>

@@ -217,8 +217,8 @@ const UploadProducts = () => {
     }
   };
 
-  const { editMode, productId, productData, formData, isEditing } = useLocalSearchParams<{
-    editMode?: string; productId?: string; productData?: string; formData?: string; isEditing?: string;
+  const { editMode, productId, productData, formData, isEditing, productRequestId } = useLocalSearchParams<{
+    editMode?: string; productId?: string; productData?: string; formData?: string; isEditing?: string; productRequestId?: string;
   }>()
 
   const isEditMode = editMode === 'true'
@@ -398,6 +398,7 @@ const UploadProducts = () => {
           stock: parseInt(values.stock), is_rental: values.is_rental || false,
           delivery_option: values.delivery_option,
           vin: values.vin,
+          ...(productRequestId ? { product_request_id: productRequestId } : {}),
         },
         requestType: 'inbound'
       }

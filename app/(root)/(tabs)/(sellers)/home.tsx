@@ -16,6 +16,7 @@ import {
   PlusIcon,
   ChevronRightIcon,
   QueueListIcon,
+  MegaphoneIcon,
 } from "react-native-heroicons/outline";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -24,6 +25,7 @@ import Navbar from "@/components/Navbar";
 import AndroidNavBarSpacer from "@/components/AndroidNavBarSpacer";
 import { useMerchantAnalytics } from "@/hooks/useMerchantAnalytics";
 import { productsAPI } from "@/lib/api/products";
+import { productRequestsAPI } from "@/lib/api/productRequests";
 import {
   usePrimaryUserProfile,
   useMerchantProfile,
@@ -35,6 +37,7 @@ import SubscriptionGateModal from "@/components/modals/SubscriptionGateModal";
 import { useSellerUploadGate } from "@/hooks/useSellerUploadGate";
 import KYCBanner from "@/components/KYCBanner";
 import BiddingCarousel from "@/components/bidding/BiddingCarousel";
+import ProductRequestCarouselCard from "@/components/cards/ProductRequestCarouselCard";
 import SpecialistIconBtn from "@/components/SpecialistIconBtn";
 import { sellerRoutes } from "@/constants/routes";
 import { useDoubleBackToExit } from "@/hooks/useDoubleBackToExit";
@@ -333,6 +336,15 @@ const SellerHome = () => {
   const { data: analyticsData, isLoading: isLoadingAnalytics, refetch: refetchAnalytics } =
     useMerchantAnalytics(isSeller && !isVehicleRental);
 
+  // Live open buyer product requests for Seller Home hero banner
+  const { data: openProductRequestsData, refetch: refetchProductRequests } = useQuery({
+    queryKey: ["seller-open-product-requests-count"],
+    queryFn: () => productRequestsAPI.getRequests({ scope: "marketplace", page_size: 5 }),
+    staleTime: 20000,
+  });
+  const openRequestsList = openProductRequestsData?.results ?? [];
+  const openRequestsCount = openProductRequestsData?.count ?? openRequestsList.length;
+
   // Latest 3 listed items query
   const { data: latestItems = [], isLoading: isLoadingItems, refetch: refetchItems } = useQuery({
     queryKey: ["merchant-latest-listed-items", merchantId, isVehicleRental],
@@ -513,24 +525,142 @@ const SellerHome = () => {
         }
       >
 
-        {/* KYC + bidding */}
-        <View style={{ paddingHorizontal: 14, marginBottom: 4 }}>
-          <BiddingCarousel
-            containerPadding={14}
-            fallbackVariant={
-              activeProfileQuery.isLoading
-                ? undefined
-                : isPendingApproval
-                  ? (isVehicleRental ? 'rental_kyc_pending' : 'kyc_pending')
-                  : !isProfileComplete
-                    ? (isVehicleRental ? 'rental_kyc_incomplete' : 'kyc_incomplete')
-                    : isVehicleRental
-                      ? 'vehicle_rental'
-                      : 'seller'
-            }
-            onSellerAction={handleCta}
-          />
-        </View>
+        {/* Active Buyer Product Request Hero Banner + Compact Upload Pills (when open requests exist) */}
+        {openRequestsList.length > 0 && isProfileComplete && !isPendingApproval ? (
+          <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 }}>
+            <ProductRequestCarouselCard
+              requests={openRequestsList}
+              totalCount={openRequestsCount}
+            />
+            {isVehicleRental ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => handleCta('uploadCars')}
+                style={{
+                  marginTop: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: '#E5E7EB',
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontFamily: 'NunitoBold', color: '#1F2937' }}>
+                  Upload Cars for Rent
+                </Text>
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 10,
+                    backgroundColor: '#FEF2F2',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <MaterialCommunityIcons name="cloud-upload" size={16} color="#D30309" />
+                </View>
+              </TouchableOpacity>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => handleCta('uploadSpareParts')}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: '#E5E7EB',
+                    borderRadius: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{ flex: 1, fontSize: 12, fontFamily: 'NunitoBold', color: '#1F2937', marginRight: 6 }}
+                  >
+                    Upload Spare Parts
+                  </Text>
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 9,
+                      backgroundColor: '#1E293B',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <MaterialCommunityIcons name="car-cog" size={15} color="#FFFFFF" />
+                  </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => handleCta('uploadCars')}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: '#E5E7EB',
+                    borderRadius: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{ flex: 1, fontSize: 12, fontFamily: 'NunitoBold', color: '#1F2937', marginRight: 6 }}
+                  >
+                    Upload Cars
+                  </Text>
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 9,
+                      backgroundColor: '#FEF2F2',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <MaterialCommunityIcons name="car" size={15} color="#D30309" />
+                  </View>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        ) : (
+          /* KYC + bidding (default when no open buyer requests) */
+          <View style={{ paddingHorizontal: 14, marginBottom: 4 }}>
+            <BiddingCarousel
+              containerPadding={14}
+              fallbackVariant={
+                activeProfileQuery.isLoading
+                  ? undefined
+                  : isPendingApproval
+                    ? (isVehicleRental ? 'rental_kyc_pending' : 'kyc_pending')
+                    : !isProfileComplete
+                      ? (isVehicleRental ? 'rental_kyc_incomplete' : 'kyc_incomplete')
+                      : isVehicleRental
+                        ? 'vehicle_rental'
+                        : 'seller'
+              }
+              onSellerAction={handleCta}
+            />
+          </View>
+        )}
 
         {/* ── HERO ─────────────────────────────────────────────────── */}
         {/* <HeroCard isVehicleRental={isVehicleRental} onCta={handleCta} /> */}
@@ -585,6 +715,70 @@ const SellerHome = () => {
                 <ChevronRightIcon size={14} color="#D30309" />
               </View>
             </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── BUYER PRODUCT REQUESTS BANNER (only when hero banner isn't already showing) ── */}
+        {openRequestsList.length === 0 && (
+          <View style={{ paddingHorizontal: 14, marginBottom: 20 }}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push(sellerRoutes.productRequests as any)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              backgroundColor: "#FFFFFF",
+              borderWidth: 1,
+              borderColor: openRequestsCount > 0 ? "#FECACA" : "#E5E7EB",
+              borderRadius: 16,
+              paddingHorizontal: 16,
+              paddingVertical: 14,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, paddingRight: 10 }}>
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  backgroundColor: "#FEF2F2",
+                  borderWidth: 1,
+                  borderColor: "#FEE2E2",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 12,
+                }}
+              >
+                <MegaphoneIcon size={20} color="#D30309" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "NunitoExtraBold", color: "#111827" }}>
+                    Buyer Product Requests
+                  </Text>
+                  {openRequestsCount > 0 && (
+                    <View
+                      style={{
+                        backgroundColor: "#D30309",
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontFamily: "NunitoExtraBold", color: "#FFFFFF" }}>
+                        {openRequestsCount} New
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={{ fontSize: 11, fontFamily: "NunitoMedium", color: "#6B7280", marginTop: 2 }}>
+                  Browse items buyers need & reply with your listings
+                </Text>
+              </View>
+            </View>
+            <ChevronRightIcon size={16} color="#D30309" />
+          </TouchableOpacity>
           </View>
         )}
 

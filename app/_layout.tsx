@@ -31,7 +31,7 @@ import { useArrivalCodeWatcher } from "@/hooks/useArrivalCodeWatcher";
 import { useRepairCompletedWatcher } from "@/hooks/useRepairCompletedWatcher";
 import { useMechanicPaymentWatcher } from "@/hooks/useMechanicPaymentWatcher";
 import RootErrorBoundary from "@/components/RootErrorBoundary";
-import { routes } from "@/constants/routes";
+import { routes, sellerRoutes } from "@/constants/routes";
 import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
 import { useUserStore } from "@/stores/userStore";
 
@@ -120,7 +120,26 @@ function AppContent() {
       };
 
       const handleGenericNotification = (data: any) => {
-        const relatedId = data.related_object_id || data.related_id || data.id;
+        const type = data?.type || data?.notification_type;
+        const requestId = data?.request_id || data?.related_object_id || data?.related_id;
+
+        if (type === 'product_request_new' && requestId) {
+          router.push({
+            pathname: sellerRoutes.productRequestDetail as any,
+            params: { id: String(requestId) },
+          });
+          return;
+        }
+
+        if (type === 'product_request_reply' && requestId) {
+          router.push({
+            pathname: routes.productRequestDetail as any,
+            params: { id: String(requestId) },
+          });
+          return;
+        }
+
+        const relatedId = data?.related_object_id || data?.related_id || data?.id;
         if (relatedId) {
           router.push({
             pathname: routes.notificationDetail as any,
