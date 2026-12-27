@@ -81,9 +81,14 @@ const WithdrawFundsModal = ({
     }
   }, [isVisible]);
 
-  // Set default bank if available
+  // Set default bank if available, and reset if previously selected bank was deleted
   React.useEffect(() => {
-    if (bankAccounts.length > 0 && !selectedBankAccountId) {
+    if (bankAccounts.length === 0) {
+      if (selectedBankAccountId) setSelectedBankAccountId("");
+      return;
+    }
+    const stillExists = bankAccounts.some((b) => String(b.id) === selectedBankAccountId);
+    if (!selectedBankAccountId || !stillExists) {
       setSelectedBankAccountId(String(bankAccounts[0].id));
     }
   }, [bankAccounts, selectedBankAccountId]);
@@ -92,7 +97,7 @@ const WithdrawFundsModal = ({
 
   const handleQuickAmount = (amount: string) => {
     const num = parseFloat(amount.replace(/,/g, ""));
-    if (availableBalance > 0 && num > availableBalance) {
+    if (num > availableBalance) {
       Alert.alert("Invalid Amount", "Amount cannot exceed available balance");
       return;
     }
@@ -289,7 +294,7 @@ const WithdrawFundsModal = ({
                 <Text className="text-sm font-NunitoBold text-gray-900">
                   Or enter custom amount
                 </Text>
-                {numericAmount > availableBalance && availableBalance > 0 && (
+                {numericAmount > availableBalance && (
                   <Text className="text-xs font-NunitoMedium text-red-600">
                     Exceeds balance
                   </Text>
@@ -298,7 +303,7 @@ const WithdrawFundsModal = ({
 
               <View
                 className={`bg-gray-50 rounded-2xl px-4 py-3.5 flex-row items-center border ${
-                  numericAmount > availableBalance && availableBalance > 0
+                  numericAmount > availableBalance
                     ? "border-red-500 bg-red-50/20"
                     : isInputFocused
                     ? "border-red-600 bg-white"

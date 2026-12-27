@@ -198,11 +198,9 @@ const SignIn = () => {
   }, []);
 
   const handleBiometricLogin = async (preloadedCreds?: any) => {
-    console.log("[Biometric] Starting handleBiometricLogin. preloadedCreds:", preloadedCreds);
     try {
       // 1. Check if enrolled
       const availability = await biometricAuth.checkAvailability();
-      console.log("[Biometric] Device availability status:", availability);
       if (availability === 'not_enrolled') {
         showError('Biometric Login', 'Biometrics are not set up on this device. Please register a fingerprint or Face ID in your device settings.');
         return;
@@ -240,7 +238,6 @@ const SignIn = () => {
           loginCredentials.phone_number = formatPhoneNumber((creds.phone_number || '').trim());
         }
 
-        console.log("[Biometric] Mutating login request with credentials:", loginCredentials);
         await AsyncStorage.removeItem('switched_account');
         // useLogin hook handles navigation on success
         loginMutation.mutate(loginCredentials, {
@@ -366,7 +363,6 @@ const SignIn = () => {
   };
 
   const handleSignIn = async (values: any, { setSubmitting, setFieldError, setFieldValue }: any) => {
-    console.log("[SignIn] handleSignIn started. Formik values:", values);
     try {
       const cleanIdentifier = (values.identifier || '').trim();
       const isEmailInput = cleanIdentifier.includes('@');
@@ -392,19 +388,16 @@ const SignIn = () => {
           phone_number: normalizedPhone,
           selectedCountry,
         };
-        console.log("[SignIn] Saving biometric credentials BEFORE mutate:", biometricCredentials);
         await biometricAuth.saveCredentials(biometricCredentials);
         await biometricAuth.enableBiometric();
         setHasBiometricCreds(true);
       } else {
-        console.log("[SignIn] rememberMe is false. Clearing biometric credentials...");
         await biometricAuth.clearCredentials();
         await biometricAuth.disableBiometric();
         setHasBiometricCreds(false);
       }
 
       // Now call login — the useLogin hook will navigate on success
-      console.log("[SignIn] Calling loginMutation.mutate with:", { ...credentials, password: '[PROTECTED]' });
       await AsyncStorage.removeItem('switched_account');
       loginMutation.mutate(credentials, {
         onError: async (error: any) => {

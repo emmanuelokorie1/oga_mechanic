@@ -86,31 +86,37 @@ const paymentConfirm = () => {
       ]),
     ]);
 
+    let cancelled = false;
+    let pulseLoop: Animated.CompositeAnimation | null = null;
+
     // Start the sequence with a small delay
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (cancelled) return;
       animationSequence.start(() => {
-        // Start pulsing animation for success icon after all animations complete
-        startPulseAnimation();
+        if (cancelled) return;
+        const pulse = Animated.sequence([
+          Animated.timing(pulseAnimation, {
+            toValue: 1.1,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnimation, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+        ]);
+        pulseLoop = Animated.loop(pulse);
+        pulseLoop.start();
       });
     }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      pulseLoop?.stop();
+    };
   }, []);
-
-  const startPulseAnimation = () => {
-    const pulse = Animated.sequence([
-      Animated.timing(pulseAnimation, {
-        toValue: 1.1,
-        duration: 1000,
-        useNativeDriver: true,
-      }),
-      Animated.timing(pulseAnimation, {
-        toValue: 1,
-        duration: 1000,
-        useNativeDriver: true,
-      }),
-    ]);
-
-    Animated.loop(pulse).start();
-  };
 
   // Rotation interpolation for success icon
   const rotateInterpolation = successIconRotation.interpolate({

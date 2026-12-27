@@ -1,17 +1,18 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Image, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, Image, RefreshControl, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
 import { router, useFocusEffect } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
-import { ChatBubbleLeftRightIcon, UserIcon, MagnifyingGlassIcon } from 'react-native-heroicons/outline';
-import { format } from 'date-fns';
-import { formatMessagePreview } from '@/utils/chatUtils';
+import { ChatBubbleLeftRightIcon, UserIcon, MagnifyingGlassIcon, XMarkIcon } from 'react-native-heroicons/outline';
+import { formatMessagePreview, formatInboxTimestamp } from '@/utils/chatUtils';
 
 const InboxScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const { data: profileResponse } = usePrimaryUserProfile();
   
   const isSeller = useMemo(() => {
@@ -41,6 +42,22 @@ const InboxScreen = () => {
   );
 
   const rooms = useMemo(() => extractChatRooms(roomsData), [roomsData]);
+
+  const filteredRooms = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rooms;
+    const currentUserId = profileResponse?.data?.user_id || (profileResponse as any)?.id;
+    return rooms.filter((item: any) => {
+      const participant =
+        item.other_participant ||
+        item.participants?.find((p: any) => p?.id !== currentUserId) ||
+        item.participant ||
+        {};
+      const name = `${participant.first_name || ''} ${participant.last_name || ''} ${participant.email || ''} ${participant.name || ''}`.toLowerCase();
+      const preview = item.last_message ? formatMessagePreview(item.last_message).toLowerCase() : '';
+      return name.includes(q) || preview.includes(q);
+    });
+  }, [rooms, searchQuery, profileResponse]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -98,9 +115,9 @@ const InboxScreen = () => {
             <Text className="text-base font-NunitoBold text-gray-900" numberOfLines={1}>
               {participantName}
             </Text>
-            {lastMessage && (
+            {lastMessage?.created_at && (
               <Text className="text-[11px] text-gray-400 font-NunitoMedium">
-                {format(new Date(lastMessage.created_at), 'p')}
+                {formatInboxTimestamp(lastMessage.created_at)}
               </Text>
             )}
           </View>
@@ -132,14 +149,46 @@ const InboxScreen = () => {
           <BackArrowBtn />
           <Text className="text-xl font-NunitoExtraBold text-gray-900 ml-2">Messages</Text>
         </View>
-        <TouchableOpacity className="p-2 bg-gray-50 rounded-full">
-          <MagnifyingGlassIcon size={20} color="#64748b" />
+        <TouchableOpacity
+          onPress={() => {
+            if (isSearchOpen) setSearchQuery('');
+            setIsSearchOpen((prev) => !prev);
+          }}
+          className="p-2 bg-gray-50 rounded-full active:bg-gray-100"
+        >
+          {isSearchOpen ? (
+            <XMarkIcon size={20} color="#64748b" />
+          ) : (
+            <MagnifyingGlassIcon size={20} color="#64748b" />
+          )}
         </TouchableOpacity>
       </View>
 
+      {/* Expandable Conversation Search */}
+      {isSearchOpen && (
+        <View className="px-4 py-2.5 bg-white border-b border-gray-100">
+          <View className="flex-row items-center bg-gray-100 rounded-xl px-3 py-2">
+            <MagnifyingGlassIcon size={17} color="#94a3b8" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search conversations..."
+              placeholderTextColor="#94a3b8"
+              autoFocus
+              className="flex-1 ml-2 text-sm font-NunitoMedium text-gray-900"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <XMarkIcon size={16} color="#94a3b8" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+
       {/* List */}
       <FlatList
-        data={rooms}
+        data={filteredRooms}
         keyExtractor={(item) => item.id}
         renderItem={renderRoomItem}
         contentContainerStyle={{ flexGrow: 1 }}
@@ -147,19 +196,27 @@ const InboxScreen = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#D30309" />
         }
         ListEmptyComponent={
-          !isLoading ? (
+          isLoading ? (
+            <View className="flex-1 items-center justify-center">
+              <ActivityIndicator size="large" color="#D30309" />
+            </View>
+          ) : (
             <View className="flex-1 items-center justify-center px-8">
               <View className="w-20 h-20 bg-gray-50 rounded-full items-center justify-center mb-4">
                 <ChatBubbleLeftRightIcon size={40} color="#cbd5e1" />
               </View>
-              <Text className="text-lg font-NunitoBold text-gray-900 text-center">No messages yet</Text>
+              <Text className="text-lg font-NunitoBold text-gray-900 text-center">
+                {searchQuery.trim() ? 'No matching chats' : 'No messages yet'}
+              </Text>
               <Text className="text-gray-500 text-center mt-2 font-NunitoMedium px-4">
-                {isSeller 
-                  ? "When customers inquire about your products or services, their messages will appear here." 
+                {searchQuery.trim()
+                  ? `No conversations found matching "${searchQuery.trim()}".`
+                  : isSeller
+                  ? "When customers inquire about your products or services, their messages will appear here."
                   : "When you message sellers about spare parts or products, their replies will appear here."}
               </Text>
             </View>
-          ) : null
+          )
         }
       />
     </SafeAreaView>

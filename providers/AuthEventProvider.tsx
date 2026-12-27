@@ -4,9 +4,8 @@ import { router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authEvents } from '@/lib/authEvents';
 import { routes } from '@/constants/routes';
-import { useMechanicStore } from '@/stores/mechanicStore';
-import { useRegistrationStore } from '@/stores/registrationStore';
 import { useUserStore } from '@/stores/userStore';
+import { resetAllSessionStores } from '@/stores/resetSessionStores';
 import { secureStorage } from '@/utils/secureStorage';
 import { useAuthContext } from '@/contexts/AuthContext';
 
@@ -27,9 +26,8 @@ export const AuthEventProvider = ({ children }: { children: React.ReactNode }) =
         await queryClient.cancelQueries();
         queryClient.clear();
         
-        // Clear global stores
-        useMechanicStore.getState().reset();
-        useRegistrationStore.getState().clearStepByStepData();
+        // Clear all session/role stores
+        resetAllSessionStores();
         useUserStore.getState().logout();
 
         // Clear all auth data (secureStorage + AsyncStorage)

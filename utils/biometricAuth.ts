@@ -201,15 +201,15 @@ class BiometricAuthManager {
   }
 
   /**
-   * Enable biometric authentication
+   * Enable biometric authentication (stored in SecureStore)
    */
   async enableBiometric(): Promise<boolean> {
     try {
-      await AsyncStorage.setItem('biometric_enabled', 'true');
-      console.log('[BiometricAuth] Biometric enabled flag set to true');
+      await secureStorage.setSecureItem('biometric_enabled', 'true');
+      await AsyncStorage.removeItem('biometric_enabled').catch(() => {});
       return true;
     } catch (error) {
-      console.error('[BiometricAuth] Failed to enable biometric:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to enable biometric:', error);
       return false;
     }
   }
@@ -219,10 +219,10 @@ class BiometricAuthManager {
    */
   async disableBiometric(): Promise<void> {
     try {
-      await AsyncStorage.removeItem('biometric_enabled');
-      console.log('[BiometricAuth] Biometric enabled flag removed');
+      await secureStorage.removeSecureItem('biometric_enabled');
+      await AsyncStorage.removeItem('biometric_enabled').catch(() => {});
     } catch (error) {
-      console.error('[BiometricAuth] Failed to disable biometric:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to disable biometric:', error);
     }
   }
 
@@ -231,11 +231,12 @@ class BiometricAuthManager {
    */
   async isBiometricEnabled(): Promise<boolean> {
     try {
-      const enabled = await AsyncStorage.getItem('biometric_enabled');
-      console.log('[BiometricAuth] Biometric enabled check:', enabled);
+      const enabled =
+        (await secureStorage.getSecureItem('biometric_enabled')) ||
+        (await AsyncStorage.getItem('biometric_enabled'));
       return enabled === 'true';
     } catch (error) {
-      console.error('[BiometricAuth] Failed to check biometric status:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to check biometric status:', error);
       return false;
     }
   }
@@ -316,42 +317,49 @@ class BiometricAuthManager {
   }
 
   /**
-   * Save biometric credentials using AsyncStorage directly
-   * (SecureStore can silently fail on dev builds without keychain entitlements)
+   * Save biometric credentials in hardware-backed SecureStore (Keychain/Keystore)
    */
   async saveCredentials(credentials: any): Promise<void> {
     try {
       const json = JSON.stringify(credentials);
-      await AsyncStorage.setItem('biometric_credentials', json);
-      console.log('[BiometricAuth] Credentials saved successfully. Keys:', Object.keys(credentials));
+      await secureStorage.setSecureItem('biometric_credentials', json);
+      // Clean up any legacy plaintext AsyncStorage copy
+      await AsyncStorage.removeItem('biometric_credentials').catch(() => {});
     } catch (error) {
-      console.error('[BiometricAuth] Failed to save credentials:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to save credentials:', error);
     }
   }
 
   /**
-   * Retrieve biometric credentials from AsyncStorage directly
+   * Retrieve biometric credentials from SecureStore (migrating any legacy AsyncStorage copy)
    */
   async getCredentials(): Promise<any | null> {
     try {
-      const creds = await AsyncStorage.getItem('biometric_credentials');
-      console.log('[BiometricAuth] Raw credentials from storage:', creds ? 'found (' + creds.length + ' chars)' : 'null');
+      let creds = await secureStorage.getSecureItem('biometric_credentials');
+      if (!creds) {
+        const legacy = await AsyncStorage.getItem('biometric_credentials');
+        if (legacy) {
+          creds = legacy;
+          await secureStorage.setSecureItem('biometric_credentials', legacy).catch(() => {});
+          await AsyncStorage.removeItem('biometric_credentials').catch(() => {});
+        }
+      }
       return creds ? JSON.parse(creds) : null;
     } catch (error) {
-      console.error('[BiometricAuth] Failed to get credentials:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to get credentials:', error);
       return null;
     }
   }
 
   /**
-   * Clear biometric credentials from AsyncStorage
+   * Clear biometric credentials from SecureStore and AsyncStorage
    */
   async clearCredentials(): Promise<void> {
     try {
-      await AsyncStorage.removeItem('biometric_credentials');
-      console.log('[BiometricAuth] Credentials cleared');
+      await secureStorage.removeSecureItem('biometric_credentials');
+      await AsyncStorage.removeItem('biometric_credentials').catch(() => {});
     } catch (error) {
-      console.error('[BiometricAuth] Failed to clear credentials:', error);
+      if (__DEV__) console.error('[BiometricAuth] Failed to clear credentials:', error);
     }
   }
 }

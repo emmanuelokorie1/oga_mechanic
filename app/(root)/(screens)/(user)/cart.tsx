@@ -23,6 +23,7 @@ import CartItemCard from "@/components/cards/CartItemCard";
 import { useCart, useRemoveFromCart } from "@/hooks/useCart";
 import { useCheckout } from "@/hooks/useProducts";
 import { getApiErrorMessage } from "@/utils/errorMessages";
+import { showToast } from "@/utils/toastUtils";
 import AndroidNavBarSpacer from "@/components/AndroidNavBarSpacer";
 import { useDebouncedQuantityUpdate } from "@/hooks/useDebouncedQuantityUpdate";
 
@@ -193,6 +194,13 @@ const Cart = () => {
           });
         }
       });
+    } else {
+      // Clear loading state if item not found in API cart data
+      setRemoveLoadingItems(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(id);
+        return newSet;
+      });
     }
   };
 
@@ -242,10 +250,11 @@ const Cart = () => {
   }, [refetchCart]);
 
   const handlePaymentMethodSelect = (paymentMethod: string) => {
+    if (checkoutMutation.isPending) return;
     setShowPaymentModal(false);
 
     if (paymentMethod === "online") {
-
+      setIsLoading(true);
       checkoutMutation.mutate({
         paymentMethod,
         mobileCallbackUrl: "ogamechanic://payment-callback"
@@ -269,33 +278,32 @@ const Cart = () => {
               }
             });
           } else {
-            // Fallback if no payment URL
-            alert("Payment initialized successfully!");
+            showToast.success("Payment initialized successfully!");
           }
         },
-        onError: () => {
+        onError: (err: any) => {
           setIsLoading(false);
-          alert("Payment failed. Please try again.");
+          showToast.error(err?.response?.data?.message || "Payment failed. Please try again.");
         }
       });
     } else if (paymentMethod === "cash_on_delivery") {
+      setIsLoading(true);
       checkoutMutation.mutate({
         paymentMethod
       }, {
         onSuccess: () => {
           setIsLoading(false);
           refetchCart();
-          alert("Cash on delivery order created successfully!");
+          showToast.success("Cash on delivery order created successfully!");
         },
-        onError: () => {
+        onError: (err: any) => {
           setIsLoading(false);
-          alert("Order creation failed. Please try again.");
+          showToast.error(err?.response?.data?.message || "Order creation failed. Please try again.");
         }
       });
     } else {
-      // Unsupported payment method - show error
       setIsLoading(false);
-      alert("This payment method is not currently supported. Please select 'Online Payment' or 'Cash on Delivery'.");
+      showToast.error("Please select 'Online Payment' or 'Cash on Delivery'.");
     }
   };
 
@@ -568,9 +576,9 @@ const Cart = () => {
           title="Proceed to Checkout"
           onPress={handleMakePayment}
           bgVariant="primary"
-          loading={isLoading}
+          loading={isLoading || checkoutMutation.isPending}
           loadingText="Processing"
-          disabled={cartItems.length === 0}
+          disabled={cartItems.length === 0 || isLoading || checkoutMutation.isPending}
         />
 
         {/* Security Note */}

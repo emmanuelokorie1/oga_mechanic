@@ -85,26 +85,33 @@ const LocationContext = createContext<LocationContextType | undefined>(undefined
 export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(locationReducer, initialState);
 
-  const setFromLocation = (location: LocationData) => {
+  const setFromLocation = React.useCallback((location: LocationData) => {
     dispatch({ type: 'SET_FROM_LOCATION', payload: location });
-  };
+  }, []);
 
-  const setToLocation = (location: LocationData) => {
+  const setToLocation = React.useCallback((location: LocationData) => {
     dispatch({ type: 'SET_TO_LOCATION', payload: location });
-  };
+  }, []);
 
-  const clearLocations = () => {
+  const clearLocations = React.useCallback(() => {
     dispatch({ type: 'CLEAR_LOCATIONS' });
-  };
+  }, []);
 
-  const value: LocationContextType = {
-    state,
-    setFromLocation,
-    setToLocation,
-    clearLocations,
-    isScheduling: state.isScheduling,
-    setIsScheduling: (isScheduling: boolean) => dispatch({ type: 'SET_IS_SCHEDULING', payload: isScheduling }),
-  };
+  const setIsScheduling = React.useCallback((isScheduling: boolean) => {
+    dispatch({ type: 'SET_IS_SCHEDULING', payload: isScheduling });
+  }, []);
+
+  const value = React.useMemo<LocationContextType>(
+    () => ({
+      state,
+      setFromLocation,
+      setToLocation,
+      clearLocations,
+      isScheduling: state.isScheduling,
+      setIsScheduling,
+    }),
+    [state, setFromLocation, setToLocation, clearLocations, setIsScheduling]
+  );
 
   return (
     <LocationContext.Provider value={value}>

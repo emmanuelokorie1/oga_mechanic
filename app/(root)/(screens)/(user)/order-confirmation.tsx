@@ -59,6 +59,10 @@ const OrderConfirmation = () => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    let pulseLoop: Animated.CompositeAnimation | null = null;
+    let floatLoop: Animated.CompositeAnimation | null = null;
+
     // Main entrance sequence
     Animated.parallel([
       Animated.spring(scaleAnim, {
@@ -79,21 +83,24 @@ const OrderConfirmation = () => {
         useNativeDriver: true,
       }),
     ]).start(() => {
+        if (cancelled) return;
         // Continuous pulse for the checkmark
-        Animated.loop(
+        pulseLoop = Animated.loop(
             Animated.sequence([
                 Animated.timing(pulseAnim, { toValue: 1.05, duration: 1500, useNativeDriver: true }),
                 Animated.timing(pulseAnim, { toValue: 1, duration: 1500, useNativeDriver: true }),
             ])
-        ).start();
+        );
+        pulseLoop.start();
 
         // Continuous float for background blobs
-        Animated.loop(
+        floatLoop = Animated.loop(
             Animated.sequence([
                 Animated.timing(floatAnim, { toValue: 1, duration: 3000, useNativeDriver: true }),
                 Animated.timing(floatAnim, { toValue: 0, duration: 3000, useNativeDriver: true }),
             ])
-        ).start();
+        );
+        floatLoop.start();
 
         // Staggered entry for items (visual cue)
         Animated.timing(itemAnims, {
@@ -101,7 +108,13 @@ const OrderConfirmation = () => {
             duration: 1000,
             useNativeDriver: true,
         }).start();
-    })
+    });
+
+    return () => {
+      cancelled = true;
+      pulseLoop?.stop();
+      floatLoop?.stop();
+    };
   }, [])
 
   const handleCopyOrderId = () => {

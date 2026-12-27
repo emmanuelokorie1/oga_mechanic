@@ -6,6 +6,8 @@ import { mechanicAPI } from '@/lib/api/mechanic';
 import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
 import { useMechanicStore } from '@/stores/mechanicStore';
 import { useUserStore } from '@/stores/userStore';
+import { resetRoleStores } from '@/stores/resetSessionStores';
+import { normalizeRoleName } from '@/utils/authUtils';
 
 // Query key factory
 export const userProfileKeys = {
@@ -43,12 +45,14 @@ export const usePrimaryUserProfile = (enabled: boolean = true) => {
 
 // Hook to get merchant profile (only when enabled)
 export const useMerchantProfile = (enabled: boolean = true) => {
+  const token = useUserStore((state) => state.accessToken);
+  const isSwitchingRole = useUserStore((state) => state.isSwitchingRole);
   return useQuery<MerchantProfileResponse>({
     queryKey: userProfileKeys.merchant(),
     queryFn: userAPI.getMerchantProfile,
     staleTime: 60 * 1000, // 60 seconds
-    retry: 1,
-    enabled: enabled,
+    retry: false,
+    enabled: enabled && !!token && !isSwitchingRole,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   });
@@ -56,12 +60,14 @@ export const useMerchantProfile = (enabled: boolean = true) => {
 
 // Hook to get vehicle rental profile (only when enabled)
 export const useVehicleRentalProfile = (enabled: boolean = true) => {
+  const token = useUserStore((state) => state.accessToken);
+  const isSwitchingRole = useUserStore((state) => state.isSwitchingRole);
   return useQuery<VehicleRentalProfileResponse>({
     queryKey: userProfileKeys.vehicleRental(),
     queryFn: userAPI.getVehicleRentalProfile,
     staleTime: 60 * 1000, // 60 seconds
-    retry: 1,
-    enabled: enabled,
+    retry: false,
+    enabled: enabled && !!token && !isSwitchingRole,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   });
@@ -69,13 +75,15 @@ export const useVehicleRentalProfile = (enabled: boolean = true) => {
 
 // Hook to get mechanic profile (only when enabled)
 export const useMechanicProfile = (enabled: boolean = true) => {
+  const token = useUserStore((state) => state.accessToken);
+  const isSwitchingRole = useUserStore((state) => state.isSwitchingRole);
   return useQuery<MechanicProfileResponse>({
     queryKey: userProfileKeys.mechanic(),
     queryFn: () => userAPI.getMechanicProfile(),
     staleTime: 60 * 1000, // 60 seconds
     gcTime: 10 * 60 * 1000, // 10 minutes
-    enabled: enabled, // Only fetch when enabled
-    retry: 1, // Reduce retries
+    enabled: enabled && !!token && !isSwitchingRole, // Only fetch when enabled and role is stable
+    retry: false,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   });
@@ -96,23 +104,12 @@ export const useMerchantProfileByUuid = (merchantUuid: string, enabled: boolean 
 
 // Hook to get the appropriate profile based on active role
 export const useActiveRoleProfile = () => {
-  // Seed the active role from AsyncStorage immediately to avoid a flash of the
-  // wrong UI while the primary profile API call is still in-flight.
-  // 'current_active_role' is always written on login and role switch.
-  const [storedRole, setStoredRole] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    import('@react-native-async-storage/async-storage').then(({ default: AsyncStorage }) => {
-      AsyncStorage.getItem('current_active_role').then((role) => {
-        if (!cancelled && role) setStoredRole(role);
-      });
-    });
-    return () => { cancelled = true; };
-  }, []);
+  // Reactive activeRole from Zustand (updated synchronously on login & role switch)
+  const storeActiveRole = useUserStore((state) => state.activeRole);
+  const isSwitchingRole = useUserStore((state) => state.isSwitchingRole);
 
   // Primary profile from API (source of truth once loaded)
-  const primaryProfile = usePrimaryUserProfile();
+  const primaryProfile = usePrimaryUserProfile(!isSwitchingRole);
   const activeRoleData =
     primaryProfile.data?.active_role ||
     primaryProfile.data?.data?.active_role ||
@@ -123,18 +120,14 @@ export const useActiveRoleProfile = () => {
   const storeRoleData = (userStoreUser as any)?.active_role || (userStoreUser as any)?.user_type || (userStoreUser as any)?.role;
   const storeRole = typeof storeRoleData === 'object' ? storeRoleData?.name : storeRoleData;
 
-  // Use API role when available; fall back to AsyncStorage seed or userStore during the loading window
-  const activeRole = apiRole || storedRole || storeRole || undefined;
+  // Prefer server-confirmed API role, then reactive storeActiveRole, then user object fallback
+  const rawRole = apiRole || storeActiveRole || storeRole || undefined;
+  const activeRole = rawRole ? normalizeRoleName(rawRole) : undefined;
 
-  let pathname = '';
-  try {
-    pathname = usePathname();
-  } catch {}
-
-  // Role-specific profile flags
-  const isVehicleRental = activeRole === 'vehicle_rental' || (typeof pathname === 'string' && pathname.includes('(rental)'));
-  const isMerchant = activeRole === 'merchant' || activeRole === 'seller' || (typeof pathname === 'string' && pathname.includes('(sellers)'));
-  const isMechanic = activeRole === 'mechanic' || activeRole === 'Mechanic' || (typeof pathname === 'string' && pathname.includes('(mechanic)'));
+  // Strict role-specific flags (do NOT use pathname fallback, which stays stale during role switches and triggers 403s)
+  const isVehicleRental = !isSwitchingRole && activeRole === 'vehicle_rental';
+  const isMerchant = !isSwitchingRole && (activeRole === 'merchant' || activeRole === 'seller');
+  const isMechanic = !isSwitchingRole && activeRole === 'mechanic';
 
   // Fetch role-specific profiles conditionally
   const vehicleRentalProfile = useVehicleRentalProfile(isVehicleRental);
@@ -307,16 +300,29 @@ export const useSwitchRole = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (roleName: string) => userAPI.switchRole(roleName),
-    onSuccess: (data, roleName) => {
-      // Clear all cache and global UI stores on role switch
+    mutationFn: async (roleName: string) => {
+      useUserStore.getState().setSwitchingRole(true);
+      await queryClient.cancelQueries();
+      return userAPI.switchRole(roleName);
+    },
+    onSuccess: async (_data, roleName) => {
+      const normalized = normalizeRoleName(roleName);
+      // Update reactive activeRole synchronously BEFORE clearing cache so no old-role query refires
+      useUserStore.getState().setActiveRole(normalized);
+      await queryClient.cancelQueries();
       queryClient.clear();
-      useMechanicStore.getState().reset();
-      
-      console.log(`✅ Role switched to ${roleName} successfully`);
+      resetRoleStores();
+      if (__DEV__) {
+        console.log(`✅ Role switched to ${normalized} successfully`);
+      }
     },
     onError: (error) => {
-      console.error('❌ Error switching role:', error);
+      if (__DEV__) {
+        console.error('❌ Error switching role:', error);
+      }
+    },
+    onSettled: () => {
+      useUserStore.getState().setSwitchingRole(false);
     },
   });
 };

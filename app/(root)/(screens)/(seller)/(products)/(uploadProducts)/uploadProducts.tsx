@@ -223,7 +223,14 @@ const UploadProducts = () => {
 
   const isEditMode = editMode === 'true'
   const isEditingMode = isEditing === 'true'
-  const parsedProductData = productData ? JSON.parse(productData) : null
+  const parsedProductData = React.useMemo(() => {
+    if (!productData) return null
+    try {
+      return JSON.parse(productData)
+    } catch {
+      return null
+    }
+  }, [productData])
 
   const { data: categories } = useCategories()
   const carCategory = categories?.find(cat => cat.name.toLowerCase().includes('car'))
@@ -743,7 +750,7 @@ const UploadProducts = () => {
                       </TouchableOpacity>
                     ) : (
                       <FormikButton
-                        title={isEditMode ? '✓ Update Car' : '🚀 Publish Listing'}
+                        title={isEditMode ? 'Update Car' : 'Publish Listing'}
                         type="submit"
                         onPress={formikHandleSubmit}
                         disabled={!isValid || !dirty || isSubmitting}

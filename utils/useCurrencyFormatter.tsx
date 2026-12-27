@@ -9,15 +9,20 @@ interface CurrencyFormatterProps {
 }
 
 export const formatCurrency = (
-  value: number, 
+  value: number | string | null | undefined, 
   prefix: 'NGN' | '₦' = '₦', 
   showCode: boolean = false
 ) => {
-  // Handle null or undefined
-  if (value === null || value === undefined) return `${prefix === 'NGN' ? 'NGN' : '₦'}0.00`;
+  // Handle null, undefined, or non-finite values safely (never render ₦NaN)
+  if (value === null || value === undefined || value === '') {
+    return `${prefix === 'NGN' ? 'NGN' : '₦'}0.00`;
+  }
 
-  // Ensure it's a number
-  const numValue = Number(value);
+  const cleaned = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
+  const numValue = Number(cleaned);
+  if (!Number.isFinite(numValue)) {
+    return `${prefix === 'NGN' ? 'NGN' : '₦'}0.00`;
+  }
 
   // Format with commas for thousands and fixed 2 decimal places
   const formattedValue = numValue.toLocaleString('en-US', {

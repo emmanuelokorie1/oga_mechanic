@@ -182,7 +182,7 @@ const PaymentResult = () => {
 
   useEffect(() => {
     if (isVerifying || isLoading) {
-      Animated.loop(
+      const loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
             toValue: 1.08,
@@ -197,12 +197,14 @@ const PaymentResult = () => {
             useNativeDriver: true,
           }),
         ])
-      ).start();
+      );
+      loop.start();
+      return () => loop.stop();
     } else {
       pulseAnim.stopAnimation();
       pulseAnim.setValue(1);
     }
-  }, [isVerifying, isLoading]);
+  }, [isVerifying, isLoading, pulseAnim]);
 
   useEffect(() => {
     if (verificationData) {
@@ -331,7 +333,7 @@ const PaymentResult = () => {
     }
   };
 
-  const handleContinue = () => {
+  const handleContinue = React.useCallback(() => {
     if (isMechanicOrder) {
       router.replace({
         pathname: routes.trackMechanicOrder,
@@ -344,7 +346,7 @@ const PaymentResult = () => {
     }
     if (isSuccess) router.replace(routes?.home);
     else router.replace(routes?.cart);
-  };
+  }, [isMechanicOrder, orderId, params?.orderId, isSuccess, hasReviewed]);
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -365,7 +367,7 @@ const PaymentResult = () => {
     };
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
-  }, [isSuccess]);
+  }, [handleContinue]);
 
   // Formatted date string
   const formattedDate = new Date().toLocaleDateString("en-US", {
@@ -466,7 +468,9 @@ const PaymentResult = () => {
                 ? "Connecting with the payment gateway to finalize your receipt."
                 : message ||
                   (isSuccess
-                    ? "Payment verified successfully. Net earnings credited to mechanic wallet. Repair order completed."
+                    ? isMechanicOrder
+                      ? "Payment verified successfully. Net earnings credited to mechanic wallet. Repair order completed."
+                      : "Payment verified successfully. Your order has been confirmed."
                     : isFailed
                     ? "Your transaction could not be processed. Please try again."
                     : "Your transaction is awaiting confirmation from your bank.")}

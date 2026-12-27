@@ -10,11 +10,18 @@ import {
   Dimensions 
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CheckIcon, XMarkIcon, ArrowTopRightOnSquareIcon } from "react-native-heroicons/outline";
-import { Message, formatMessageTimestamp, isImageUrl, isUrl, isValidImageUri } from "@/utils/chatUtils";
+import { router } from "expo-router";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { CheckIcon, XMarkIcon, ArrowTopRightOnSquareIcon, ChevronRightIcon } from "react-native-heroicons/outline";
+import { Message, formatMessageTimestamp, isImageUrl, isUrl, isValidImageUri, parseProductRefMessage } from "@/utils/chatUtils";
+import { formatCurrency } from "@/utils/useCurrencyFormatter";
+import { routes } from "@/constants/routes";
+import { showToast } from "@/utils/toastUtils";
 
 interface ChatMessageProps {
   item: Message;
+  onRetry?: (id: string | number) => void;
 }
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -26,19 +33,21 @@ const handleOpenFileUrl = (url?: string) => {
   }
 };
 
-const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item }) => {
+const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) => {
   const [isViewerVisible, setIsViewerVisible] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
 
-  // Extract raw text
-  const rawText = typeof item.text === 'string'
+  // Extract raw text & any embedded clickable product reference card
+  const rawTextOriginal = typeof item.text === 'string'
     ? item.text
     : typeof (item.text as any)?.content === 'string'
     ? (item.text as any).content
     : typeof (item.text as any)?.text === 'string'
     ? (item.text as any).text
     : '';
+
+  const { productRef, cleanText: rawText } = parseProductRefMessage(rawTextOriginal);
 
   // Determine effective image URI - must be a valid loadable URI (http/https/data/file, no spaces)
   const candidateUrl = item.fileUrl && isValidImageUri(item.fileUrl)
@@ -70,6 +79,54 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item }) => {
           item.isSent ? "bg-primary-500" : "bg-gray-200"
         } ${isOnlyImage ? "p-1.5" : "px-3.5 py-2.5"}`}
       >
+        {productRef ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() =>
+              router.push({
+                pathname: routes.ProductDetail as any,
+                params: { id: productRef.id },
+              })
+            }
+            className={`flex-row items-center rounded-xl p-2.5 mb-2 border ${
+              item.isSent
+                ? "bg-white/95 border-white/40"
+                : "bg-white border-gray-300/70"
+            }`}
+            style={{ minWidth: 235 }}
+          >
+            {productRef.image && isValidImageUri(productRef.image) ? (
+              <Image
+                source={{ uri: productRef.image }}
+                className="w-12 h-12 rounded-lg bg-gray-100 mr-2.5"
+                resizeMode="cover"
+              />
+            ) : (
+              <View className="w-12 h-12 rounded-lg bg-red-50 items-center justify-center mr-2.5">
+                <Text className="text-base">🚗</Text>
+              </View>
+            )}
+            <View className="flex-1 mr-1.5">
+              <Text className="text-[10px] font-NunitoBold text-[#D30309] uppercase">
+                {productRef.category || "Listing"}
+              </Text>
+              <Text className="text-xs font-NunitoExtraBold text-gray-900" numberOfLines={1}>
+                {productRef.name}
+              </Text>
+              {productRef.price ? (
+                <Text
+                  className="text-xs font-NunitoExtraBold text-emerald-700 mt-0.5"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {formatCurrency(productRef.price)}
+                </Text>
+              ) : null}
+            </View>
+            <ChevronRightIcon size={15} color="#64748B" />
+          </TouchableOpacity>
+        ) : null}
+
         {isImageMsg && effectiveImageUrl ? (
           <View>
             <TouchableOpacity 
@@ -159,15 +216,26 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item }) => {
         ) : null}
         
         {!!displayText && (
-          <Text
-            className={`text-base leading-6 font-NunitoMedium ${
-              effectiveImageUrl ? "mt-2 px-1" : ""
-            } ${
-              item.isSent ? "text-white" : "text-gray-800"
-            }`}
+          <TouchableOpacity
+            activeOpacity={0.95}
+            onLongPress={async () => {
+              try {
+                await Clipboard.setStringAsync(displayText);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                showToast.info("Copied", "Message copied to clipboard");
+              } catch (_) {}
+            }}
           >
-            {displayText}
-          </Text>
+            <Text
+              className={`text-base leading-6 font-NunitoMedium ${
+                effectiveImageUrl ? "mt-2 px-1" : ""
+              } ${
+                item.isSent ? "text-white" : "text-gray-800"
+              }`}
+            >
+              {displayText}
+            </Text>
+          </TouchableOpacity>
         )}
       </View>
       <View className={`flex-row items-center mt-1 px-2 ${item.isSent ? "justify-end" : "justify-start"}`}>
@@ -190,7 +258,14 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item }) => {
             ) : item.status === 'sent' ? (
               <CheckIcon size={12} color="#9CA3AF" />
             ) : item.status === 'failed' ? (
-              <Text className="text-[10px] text-red-500 italic">Failed</Text>
+              <TouchableOpacity
+                onPress={() => onRetry?.(item.id)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text className="text-[10px] text-red-600 font-NunitoBold underline">
+                  Failed · Tap to retry
+                </Text>
+              </TouchableOpacity>
             ) : null}
           </View>
         )}

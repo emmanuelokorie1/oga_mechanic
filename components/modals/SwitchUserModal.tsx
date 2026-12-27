@@ -228,9 +228,6 @@ const SwitchUserModal: React.FC<SwitchUserModalProps> = ({
           // Store the new active role for fallback purposes
           await AsyncStorage.setItem('current_active_role', roleName);
 
-          // Wait a moment for cache invalidation (handled by mutation) to propagate
-          await new Promise(resolve => setTimeout(resolve, 300));
-
           // Log them in directly
           onSwitchUser(roleName);
           // Flag that we just switched roles to trigger the 3s delay
@@ -489,15 +486,6 @@ const SwitchUserModal: React.FC<SwitchUserModalProps> = ({
         onButtonPress={hideAlert}
         type={"info"}
         buttonText="Close"
-      />
-
-      {/* Profile Completion Modal */}
-      <ProfileCompletionModal
-        isVisible={showProfileModal}
-        roleName={currentRole}
-        onComplete={() => setShowProfileModal(false)}
-        onClose={() => setShowProfileModal(false)}
-        isPending={isPendingApproval}
       />
     </Modal>
   );

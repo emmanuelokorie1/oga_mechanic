@@ -460,7 +460,7 @@ const TrackMechanicOrder = () => {
       order.actual_cost ??
       order.estimated_cost;
     const num = parseFloat(String(raw || '0'));
-    return isNaN(num) || num <= 0 ? 8000 : num;
+    return !Number.isFinite(num) || num <= 0 ? 0 : num;
   }, [order, orderData]);
 
   const statusSteps = getStatusFlow(currentStatus, {
@@ -695,7 +695,7 @@ const TrackMechanicOrder = () => {
     return (m?.user?.id || m?.user_id || m?.id || orderData?.data?.mechanic_id || order?.mechanic_id || '')?.toString();
   }, [orderData?.data?.mechanic, orderData?.data?.mechanic_id, order?.mechanic_id]);
 
-  const { data: reviewsResponse, refetch: refetchReviews } = useGetMechanicReviews(mechanicTargetId);
+  const { data: reviewsResponse, refetch: refetchReviews, isFetched: isReviewsFetched } = useGetMechanicReviews(mechanicTargetId);
 
   const reviewsList = useMemo(() => {
     if (!reviewsResponse) return [];
@@ -719,6 +719,7 @@ const TrackMechanicOrder = () => {
   useEffect(() => {
     if (
       isOrderVerified &&
+      isReviewsFetched &&
       !userReview &&
       !hasAutoPromptedReviewRef.current
     ) {
@@ -728,7 +729,7 @@ const TrackMechanicOrder = () => {
       }, 700);
       return () => clearTimeout(timer);
     }
-  }, [isOrderVerified, userReview]);
+  }, [isOrderVerified, isReviewsFetched, userReview]);
 
   // Open review modal immediately if redirected from payment with openReview=true
   useEffect(() => {

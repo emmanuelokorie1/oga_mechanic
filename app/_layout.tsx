@@ -10,13 +10,13 @@ import { useRouter, usePathname } from "expo-router";
 
 // Import your global CSS file
 import "../global.css";
-import { View, Platform } from "react-native";
+import { View, Platform, AppState } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { CartProvider } from "@/contexts/CartContext";
 import { LocationProvider } from "@/contexts/LocationContext";
 import { AuthProvider, useAuthContext } from "@/contexts/AuthContext";
 import { AuthEventProvider } from "@/providers/AuthEventProvider";
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import AnimatedSplash from "../components/AnimatedSplash";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
@@ -34,41 +34,93 @@ import RootErrorBoundary from "@/components/RootErrorBoundary";
 import { routes, sellerRoutes } from "@/constants/routes";
 import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
 import { useUserStore } from "@/stores/userStore";
+import { installNavigationDoubleTapGuard } from "@/utils/navigationGuard";
+
+// Prevent accidental double-taps from pushing the same screen twice anywhere in the app
+installNavigationDoubleTapGuard();
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
 
+// Wire TanStack Query focusManager to React Native AppState so refetchOnWindowFocus works properly
+focusManager.setEventListener((handleFocus) => {
+  const sub = AppState.addEventListener("change", (state) => {
+    handleFocus(state === "active");
+  });
+  return () => sub.remove();
+});
+
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+const isValidRouteId = (val: unknown): val is string | number =>
+  (typeof val === "string" || typeof val === "number") &&
+  SAFE_ID_REGEX.test(String(val));
+
+// Isolated leaf component for pathname-dependent chrome so route transitions never re-render the root tree
+function RouteAwareChrome({ showSplash }: { showSplash: boolean }) {
+  const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const isWelcome = pathname?.includes("welcome");
+  const isDarkScreen =
+    isWelcome || pathname?.includes("video-call") || pathname?.includes("voice-call");
+
+  const bottomSpacerColor = showSplash
+    ? "#DC2626"
+    : isWelcome
+    ? "#0F1014"
+    : pathname?.includes("video-call") || pathname?.includes("voice-call")
+    ? "#000000"
+    : "white";
+
+  return (
+    <>
+      <StatusBar style={showSplash || isDarkScreen ? "light" : "dark"} />
+      {Platform.OS === "android" && insets.bottom > 0 && (
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: insets.bottom,
+            backgroundColor: bottomSpacerColor,
+            borderTopWidth: isDarkScreen || showSplash ? 0 : 1,
+            borderTopColor: isDarkScreen || showSplash ? "transparent" : "#F3F4F6",
+            zIndex: 1000,
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Mounted ONLY while authenticated so guests/login screens never spin up watchers or modals
+function AuthenticatedSessionOverlays() {
+  useNotificationWebSocket({ enabled: true, triggerPush: true });
+  useArrivalCodeWatcher();
+  useRepairCompletedWatcher();
+  useMechanicPaymentWatcher();
+
+  return (
+    <>
+      <GlobalNotificationBanner />
+      <CustomerArrivalCodeModal />
+      <CustomerRepairCompletedModal />
+      <CustomerAddonRequestedModal />
+      <MechanicAddonDecisionModal />
+      <MechanicPaymentReceivedModal />
+      <GlobalMechanicOrderBanner />
+    </>
+  );
+}
+
 // Component that handles the main app logic
 function AppContent() {
   const auth = useAuthContext();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const pathname = usePathname();
   const userStoreToken = useUserStore((state) => state.accessToken);
   const isUserAuthenticated = auth.isAuthenticated || !!userStoreToken;
-
-  // Screen background & navigation bar theme detection
-  const isWelcome = pathname?.includes("welcome");
-  const isDarkScreen = isWelcome || pathname?.includes("video-call") || pathname?.includes("voice-call");
-
-  const getBottomSpacerColor = () => {
-    if (showSplash) return "#DC2626";
-    if (isWelcome) return "#0F1014";
-    if (pathname?.includes("video-call") || pathname?.includes("voice-call")) return "#000000";
-    return "white";
-  };
-
-  // Initialize Global Notification WebSocket
-  useNotificationWebSocket({ enabled: auth.isAuthenticated, triggerPush: true });
-
-  // Watch for mechanic arrival events across the customer interface
-  useArrivalCodeWatcher();
-
-  // Watch for repair completion events across the customer interface
-  useRepairCompletedWatcher();
-
-  // Watch for customer payment completion events across the mechanic interface
-  useMechanicPaymentWatcher();
+  const isAuthenticatedRef = React.useRef(isUserAuthenticated);
+  isAuthenticatedRef.current = isUserAuthenticated;
 
   // ── Global Push Device Registration ───────────────────────────────────────
   // Registers device token with /users/notifications/devices/ across all roles (Users, Mechanics, Sellers)
@@ -82,48 +134,51 @@ function AppContent() {
   // ── Global Notification Listener ──────────────────────────────────────────
   useEffect(() => {
     if (Constants.appOwnership === 'expo') {
-      console.log('Running in Expo Go: Push notifications disabled to prevent crash.');
       return;
     }
 
+    let cancelled = false;
     let staleNotificationId: string | null = null;
 
     const bootstrap = async () => {
       try {
-        // Grab whatever notification response Expo may replay on cold start.
-        // We capture its ID so the listener can silently discard it.
         const Notifications = require('expo-notifications');
         const lastResponse = await Notifications.getLastNotificationResponseAsync();
         if (lastResponse) {
           staleNotificationId = lastResponse.notification.request.identifier;
         }
-      } catch (_) {
-        // expo-notifications not available in this build — ignore
-      }
+      } catch (_) {}
+
+      if (cancelled) return null;
 
       const handleChatNotification = (data: any) => {
-        const relatedId = data.related_object_id || data.related_id || data.id || data.roomId;
+        if (!isAuthenticatedRef.current) return;
+        const relatedId = data?.related_object_id || data?.related_id || data?.id || data?.roomId;
+        const roomId = data?.roomId || relatedId;
+        if (!isValidRouteId(roomId)) return;
+
         if (data.chatType === 'support' || data.type === 'support_chat') {
           router.push({
             pathname: "/(root)/(screens)/(user)/chat-specialist",
-            params: { roomId: data.roomId || relatedId },
+            params: { roomId: String(roomId) },
           } as any);
         } else {
           router.push({
             pathname: "/(root)/(screens)/(user)/chat-room",
             params: {
-              roomId: String(data.roomId || relatedId),
-              participantName: data.senderName || data.participantName || "User",
+              roomId: String(roomId),
+              participantName: String(data.senderName || data.participantName || "User").slice(0, 80),
             },
           } as any);
         }
       };
 
       const handleGenericNotification = (data: any) => {
+        if (!isAuthenticatedRef.current) return;
         const type = data?.type || data?.notification_type;
         const requestId = data?.request_id || data?.related_object_id || data?.related_id;
 
-        if (type === 'product_request_new' && requestId) {
+        if (type === 'product_request_new' && isValidRouteId(requestId)) {
           router.push({
             pathname: sellerRoutes.productRequestDetail as any,
             params: { id: String(requestId) },
@@ -131,7 +186,7 @@ function AppContent() {
           return;
         }
 
-        if (type === 'product_request_reply' && requestId) {
+        if (type === 'product_request_reply' && isValidRouteId(requestId)) {
           router.push({
             pathname: routes.productRequestDetail as any,
             params: { id: String(requestId) },
@@ -140,32 +195,40 @@ function AppContent() {
         }
 
         const relatedId = data?.related_object_id || data?.related_id || data?.id;
-        if (relatedId) {
+        if (isValidRouteId(relatedId)) {
           router.push({
             pathname: routes.notificationDetail as any,
-            params: { id: relatedId },
+            params: { id: String(relatedId) },
           });
         } else {
           router.push(routes.notifications as any);
         }
       };
 
-      const subscription = setupNotificationListeners(
-        () => router.push("/(root)/(tabs)/(mechanic)/home" as any),
+      return setupNotificationListeners(
+        () => {
+          if (!isAuthenticatedRef.current) return;
+          router.push("/(root)/(tabs)/(mechanic)/home" as any);
+        },
         handleChatNotification,
         handleGenericNotification,
         staleNotificationId,
       );
-
-      return subscription;
     };
 
     let subscription: any = null;
-    bootstrap().then((sub) => {
-      subscription = sub;
-    });
+    bootstrap()
+      .then((sub) => {
+        if (cancelled) {
+          if (sub && typeof sub.remove === 'function') sub.remove();
+        } else {
+          subscription = sub;
+        }
+      })
+      .catch(() => {});
 
     return () => {
+      cancelled = true;
       if (subscription && typeof subscription.remove === 'function') {
         subscription.remove();
       }
@@ -181,38 +244,15 @@ function AppContent() {
   return (
     <CartProvider>
       <LocationProvider>
-        <View className={`flex-1 ${isWelcome ? "bg-[#0F1014]" : "bg-white"}`}>
-          <StatusBar style={showSplash || isDarkScreen ? "light" : "dark"} />
+        <View className="flex-1 bg-white">
+          <RouteAwareChrome showSplash={showSplash} />
           <Stack screenOptions={{ headerShown: false }} initialRouteName="index">
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Screen name="(root)" options={{ headerShown: false, gestureEnabled: false }} />
           </Stack>
           <Toast config={customToastConfig} />
-          <GlobalNotificationBanner />
-          <CustomerArrivalCodeModal />
-          <CustomerRepairCompletedModal />
-          <CustomerAddonRequestedModal />
-          <MechanicAddonDecisionModal />
-          <MechanicPaymentReceivedModal />
-          <GlobalMechanicOrderBanner />
-
-          {/* Dynamic Android Navigation Bar Spacer */}
-          {Platform.OS === "android" && insets.bottom > 0 && (
-            <View
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: insets.bottom,
-                backgroundColor: getBottomSpacerColor(),
-                borderTopWidth: isDarkScreen || showSplash ? 0 : 1,
-                borderTopColor: isDarkScreen || showSplash ? "transparent" : "#F3F4F6",
-                zIndex: 1000,
-              }}
-            />
-          )}
+          {isUserAuthenticated && !auth.isLoading && <AuthenticatedSessionOverlays />}
 
           {/* Seamless Root Splash Overlay */}
           {showSplash && (
@@ -227,17 +267,23 @@ function AppContent() {
   );
 }
 
-// Create a client with optimized defaults to prevent excessive API calls
+// Create a client with optimized defaults and smart retry (never retry 4xx auth/validation/throttle errors)
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30 * 1000, // 30 seconds - data is fresh for 30 seconds
-      gcTime: 10 * 60 * 1000, // 10 minutes - cache time
-      retry: 2,
-      refetchOnMount: true, // Refetch on mount if data is stale
-      refetchOnWindowFocus: true, // Refetch when window regains focus
-      refetchOnReconnect: true, // Only refetch when connection is restored
-      refetchInterval: false, // Disable automatic polling by default
+      staleTime: 30 * 1000,
+      gcTime: 10 * 60 * 1000,
+      retry: (failureCount, error: any) => {
+        const status = error?.response?.status;
+        if (status && status >= 400 && status < 500 && status !== 408) {
+          return false;
+        }
+        return failureCount < 2;
+      },
+      refetchOnMount: true,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchInterval: false,
     },
   },
 });
@@ -254,16 +300,12 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (error) {
-    }
-    
-    if (loaded) {
-      SplashScreen.hideAsync().catch(() => {
-      });
+    if (loaded || error) {
+      SplashScreen.hideAsync().catch(() => {});
     }
   }, [loaded, error]);
 
-  if (!loaded) {
+  if (!loaded && !error) {
     return (
       <View style={{ flex: 1, backgroundColor: "#DC2626" }}>
         <StatusBar style="light" />

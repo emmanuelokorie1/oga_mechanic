@@ -85,7 +85,7 @@ export async function pickImageWithPermission(
       }
 
       return await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing,
         aspect,
         quality,
@@ -102,7 +102,7 @@ export async function pickImageWithPermission(
       }
 
       return await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing,
         aspect,
         quality,

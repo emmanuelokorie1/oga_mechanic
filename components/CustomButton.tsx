@@ -124,11 +124,21 @@ const AnimatedDots = ({ textColor }: { textColor: string }) => {
           }),
         ]);
 
-        Animated.loop(sequence).start();
+        const loop = Animated.loop(sequence);
+        loopRef.current = loop;
+        if (!cancelled) {
+          loop.start();
+        }
       });
     };
 
+    let cancelled = false;
+    const loopRef: { current: Animated.CompositeAnimation | null } = { current: null };
     animateDots();
+    return () => {
+      cancelled = true;
+      loopRef.current?.stop();
+    };
   }, [fadeAnim1, fadeAnim2, fadeAnim3]);
 
   return (

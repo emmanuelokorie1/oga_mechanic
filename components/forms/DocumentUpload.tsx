@@ -64,7 +64,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
       }
 
       const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [16, 10],
         quality: 0.8,
@@ -113,7 +113,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [16, 10],
         quality: 0.8,

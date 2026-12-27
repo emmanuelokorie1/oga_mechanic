@@ -80,13 +80,6 @@ export default function AnimatedSplash({ onAnimationEnd, isReady = true }: Anima
     // Force Android & iOS status bar icons and text to pure white
     enforceLightStatusBar();
 
-    // Guard against child screens mounting in the background and overriding barStyle to dark
-    const guardInterval = setInterval(() => {
-      if (!hasTriggeredExit.current) {
-        enforceLightStatusBar();
-      }
-    }, 250);
-
     // 1. Crisp Spring Entrance for the logo tile
     Animated.parallel([
       Animated.spring(logoScale, {
@@ -154,7 +147,6 @@ export default function AnimatedSplash({ onAnimationEnd, isReady = true }: Anima
     }, 4000);
 
     return () => {
-      clearInterval(guardInterval);
       clearTimeout(fallbackTimer);
       ambientLoopRef.current?.stop();
     };
@@ -162,10 +154,10 @@ export default function AnimatedSplash({ onAnimationEnd, isReady = true }: Anima
 
   useEffect(() => {
     if (isReady) {
-      // Allow entrance animation to settle, then smoothly trigger exit
+      // Brief brand transition then exit immediately so cold start feels instant
       const readyTimer = setTimeout(() => {
         triggerExit();
-      }, 2000);
+      }, 350);
 
       return () => clearTimeout(readyTimer);
     }

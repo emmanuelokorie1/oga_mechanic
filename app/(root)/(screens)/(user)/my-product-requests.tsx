@@ -56,6 +56,7 @@ const MyProductRequests = () => {
     try {
       const res = await productRequestsAPI.getRequests({ scope: 'mine', page_size: 30 });
       setRequests(res.results || []);
+      hasLoadedRef.current = true;
     } catch (err) {
       setError(getApiErrorMessage(err, 'products'));
     } finally {
@@ -64,9 +65,11 @@ const MyProductRequests = () => {
     }
   }, []);
 
+  const hasLoadedRef = React.useRef(false);
+
   useFocusEffect(
     useCallback(() => {
-      loadRequests(requests.length === 0);
+      loadRequests(!hasLoadedRef.current);
     }, [loadRequests])
   );
 

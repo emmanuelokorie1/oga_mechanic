@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { View, FlatList, Animated, Dimensions, Text, TouchableOpacity, Image } from "react-native";
+import { View, FlatList, Animated, Dimensions, Text, TouchableOpacity, Image, AppState } from "react-native";
 import { router } from "expo-router";
 import AdsComponents from "@/components/AdsComponents";
 import OngoingRepairCarouselCard from "@/components/cards/OngoingRepairCarouselCard";
@@ -309,12 +309,12 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
     }
   }, [isFallbackShowing, onFallbackChange]);
 
-  // Auto-scroll effect: pause auto-scroll if an ongoing order is pinned so user can monitor it undisturbed
+  // Auto-scroll effect: pause auto-scroll if an ongoing order is pinned or app is backgrounded
   useEffect(() => {
     if (displayAds.length <= 1 || hasOngoingOrder) return;
     
-    // We do not use infinite loop data here directly for simplicity, just index looping
     const interval = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
       setActiveAdIndex((prevIndex) => {
         const nextIndex = (prevIndex + 1) % displayAds.length;
         if (flatListRef.current) {

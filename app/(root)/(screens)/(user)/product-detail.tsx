@@ -308,6 +308,11 @@ const ProductDetail = () => {
           roomId: roomId,
           participantName: product.merchant_email ? product.merchant_email.split('@')[0] : 'Seller',
           participantAvatar: product.images?.[0]?.image || "",
+          productId: String(product.id || ""),
+          productName: product.name || "",
+          productPrice: String(product.price || ""),
+          productImage: product.images?.[0]?.image || "",
+          productCategory: product.category?.name || "",
         }
       });
     } catch (error) {

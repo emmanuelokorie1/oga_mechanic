@@ -403,8 +403,13 @@ const decodeNHTSASpecs = async (vin: string): Promise<DecodedVehicleSpecs | null
   const displacement = map.get('Displacement (L)') || '';
   const engineConfig = map.get('Engine Configuration') || map.get('Engine Model') || '';
 
+  const dispNum = displacement ? Number(displacement) : NaN;
   const engineParts = [
-    displacement ? `${Number(displacement).toFixed(1)}L` : '',
+    displacement
+      ? Number.isFinite(dispNum)
+        ? `${dispNum.toFixed(1)}L`
+        : displacement
+      : '',
     cylinders ? `${cylinders}-Cyl` : '',
     engineConfig,
   ].filter(Boolean);
@@ -819,7 +824,12 @@ export const verifyVINPayment = async (
       reference,
     });
     const data = res?.data?.data || {};
-    const normalized = normalizeBackendPaidReport(data.paid_report || {});
+    if (!data.paid_report || typeof data.paid_report !== 'object') {
+      throw new Error(
+        'Payment verified, but the vehicle history report is still being prepared. Please tap Retry Verification in a moment.'
+      );
+    }
+    const normalized = normalizeBackendPaidReport(data.paid_report);
     if (!normalized) {
       throw new Error('Payment verified, but report data could not be parsed.');
     }

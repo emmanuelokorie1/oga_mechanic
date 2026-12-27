@@ -7,7 +7,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   userData: any;
   logout: () => Promise<void>;
-  refreshToken: () => Promise<boolean>;
+  refreshToken: () => Promise<string | 'network_error' | 'auth_failed'>;
   checkAuthStatus: () => Promise<void>;
   shouldNavigate: boolean;
   navigationTarget: string | null;

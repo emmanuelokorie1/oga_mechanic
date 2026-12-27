@@ -2,6 +2,89 @@ import { ENV_CONFIG } from '@/config/env';
 
 // Shared types and helpers for chat screens
 
+export interface ChatProductReference {
+  id: string;
+  name: string;
+  price?: string | number;
+  image?: string;
+  category?: string;
+}
+
+const PRODUCT_REF_REGEX = /^\[\[OGA[_ ]PRODUCT:(\{[\s\S]*?\})\]\]\s*/;
+const TRUNCATED_PRODUCT_REF_REGEX = /^\[\[OGA[_ ]PRODUCT:/;
+
+/**
+ * Extracts a clean display string even when a backend notification truncates the marker mid-JSON.
+ */
+export function formatTruncatedProductRefPreview(rawText?: string | null): string | null {
+  if (!rawText || typeof rawText !== 'string') return null;
+  if (!TRUNCATED_PRODUCT_REF_REGEX.test(rawText.trim())) return null;
+
+  const { productRef, cleanText } = parseProductRefMessage(rawText);
+  if (productRef) {
+    const icon = (productRef.category || '').toLowerCase().includes('car') ? '🚗' : '🏷️';
+    return cleanText ? `${icon} ${productRef.name}: ${cleanText}` : `${icon} ${productRef.name}`;
+  }
+
+  // Fallback for server-truncated notification previews (missing closing ']]')
+  const nameMatch = rawText.match(/"n"\s*:\s*"([^"]+)"/);
+  const catMatch = rawText.match(/"c"\s*:\s*"([^"]+)"/);
+  const name = nameMatch?.[1] || 'Product Listing';
+  const icon = (catMatch?.[1] || '').toLowerCase().includes('car') ? '🚗' : '🏷️';
+  return `${icon} Inquiry about ${name}`;
+}
+
+/**
+ * Encodes a product reference into a plain-text chat message so both buyer and seller
+ * receive a clickable product card with zero backend changes.
+ */
+export function encodeProductRefMessage(ref: ChatProductReference, text: string): string {
+  const compact = {
+    id: String(ref.id),
+    n: String(ref.name || 'Product').slice(0, 80),
+    p: ref.price !== undefined && ref.price !== null ? String(ref.price) : '',
+    i: ref.image && /^https?:\/\//i.test(ref.image) ? ref.image : '',
+    c: ref.category ? String(ref.category).slice(0, 40) : '',
+  };
+  const body = text.trim();
+  return body
+    ? `[[OGA_PRODUCT:${JSON.stringify(compact)}]]\n${body}`
+    : `[[OGA_PRODUCT:${JSON.stringify(compact)}]]`;
+}
+
+/**
+ * Extracts an embedded product reference card (if present) and clean display text.
+ */
+export function parseProductRefMessage(rawText?: string | null): {
+  productRef: ChatProductReference | null;
+  cleanText: string;
+} {
+  if (!rawText || typeof rawText !== 'string') {
+    return { productRef: null, cleanText: '' };
+  }
+  const match = rawText.match(PRODUCT_REF_REGEX);
+  if (!match) {
+    return { productRef: null, cleanText: rawText };
+  }
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (!parsed?.id) {
+      return { productRef: null, cleanText: rawText };
+    }
+    const productRef: ChatProductReference = {
+      id: String(parsed.id),
+      name: String(parsed.n || parsed.name || 'Product'),
+      price: parsed.p ?? parsed.price ?? '',
+      image: parsed.i || parsed.image || '',
+      category: parsed.c || parsed.category || '',
+    };
+    const cleanText = rawText.slice(match[0].length).trim();
+    return { productRef, cleanText };
+  } catch {
+    return { productRef: null, cleanText: rawText };
+  }
+}
+
 export interface Message {
   id: string | number;
   text: string;
@@ -49,6 +132,51 @@ export function formatMessageTimestamp(timestamp?: string | number): string {
   } catch (_) {}
 
   return raw;
+}
+
+/**
+ * Formats a timestamp into a clean date-divider label ("Today", "Yesterday", or "Dec 25, 2026").
+ */
+export function formatChatDateDivider(timestamp?: string | number): string {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((todayStart - dateStart) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
+/**
+ * Formats a timestamp for the Inbox conversation list ("11:41 AM", "Yesterday", "Mon", or "Dec 25").
+ */
+export function formatInboxTimestamp(timestamp?: string | number): string {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((todayStart - dateStart) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) {
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+  }
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays > 1 && diffDays < 7) {
+    return date.toLocaleDateString('en-US', { weekday: 'short' });
+  }
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 /**
@@ -217,6 +345,12 @@ export function formatMessagePreview(message?: any): string {
 
   if (!rawContent) {
     return "No messages yet";
+  }
+
+  // Render embedded product references cleanly in inbox/notification previews (including truncated server previews)
+  const productPreview = formatTruncatedProductRefPreview(rawContent);
+  if (productPreview) {
+    return productPreview;
   }
 
   if (isImageUrl(rawContent)) {

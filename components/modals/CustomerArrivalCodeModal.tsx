@@ -101,14 +101,15 @@ export const CustomerArrivalCodeModal: React.FC = () => {
   }, [isVisible]);
 
 
-  // Active live watcher: Polls repair detail every 2 seconds while modal is awaiting OTP verification
+  // Active live watcher: Polls repair detail every 5 seconds as a fallback when WebSocket is silent
   const isAwaitingVerification = isVisible && !isVerified && !!orderId;
 
   const { data: activeOrderDetail } = useQuery({
     queryKey: ['repair-request', String(orderId)],
     queryFn: () => mechanicAPI.getRepairRequestDetail(String(orderId)),
     enabled: isAwaitingVerification,
-    refetchInterval: isAwaitingVerification ? 2000 : false,
+    refetchInterval: isAwaitingVerification ? 5000 : false,
+    refetchIntervalInBackground: false,
     staleTime: 0,
   });
 

@@ -92,11 +92,55 @@ export const communicationsAPI = {
 
   /**
    * Retrieves messages for a specific chat room.
+   * Requests a large page size and follows DRF pagination `next` links so the
+   * newest messages are never cut off on page 2+ when re-opening a chat room.
    */
   getRoomMessages: async (roomId: string): Promise<any> => {
     const cleanRoomId = roomId.replace(/^\/|\/$/g, '');
-    const response = await api.get(`${SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS}${cleanRoomId}/messages/`);
-    return response.data;
+    const firstUrl = `${SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS}${cleanRoomId}/messages/?limit=100&page_size=100`;
+    const firstRes = await api.get(firstUrl);
+    const firstData = firstRes.data;
+
+    const getResults = (payload: any): any[] | null => {
+      if (Array.isArray(payload?.data?.results)) return payload.data.results;
+      if (Array.isArray(payload?.results?.data)) return payload.results.data;
+      if (Array.isArray(payload?.results)) return payload.results;
+      return null;
+    };
+    const getNextUrl = (payload: any): string | null =>
+      payload?.data?.next || payload?.next || null;
+
+    const firstResults = getResults(firstData);
+    let nextUrl = getNextUrl(firstData);
+
+    if (!firstResults || !nextUrl) {
+      return firstData;
+    }
+
+    const merged = [...firstResults];
+    let safetyPages = 0;
+    while (nextUrl && safetyPages < 5) {
+      safetyPages += 1;
+      try {
+        const nextRes = await api.get(nextUrl);
+        const nextData = nextRes.data;
+        const pageItems = getResults(nextData);
+        if (pageItems && pageItems.length > 0) {
+          merged.push(...pageItems);
+        }
+        nextUrl = getNextUrl(nextData);
+      } catch {
+        break;
+      }
+    }
+
+    if (Array.isArray(firstData?.data?.results)) {
+      return { ...firstData, data: { ...firstData.data, results: merged, next: null } };
+    }
+    if (Array.isArray(firstData?.results?.data)) {
+      return { ...firstData, results: { ...firstData.results, data: merged }, next: null };
+    }
+    return { ...firstData, results: merged, next: null };
   },
 
   /**

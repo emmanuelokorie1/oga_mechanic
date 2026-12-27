@@ -9,13 +9,24 @@ import { secureStorage } from '../utils/secureStorage';
 // Create axios instance with enhanced security
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 30000, // Increased timeout for file uploads
+  timeout: 15000, // Fail fast on dead connections; FormData requests bump to 60s below
   maxRedirects: 1, // Follow redirects only once to prevent loops
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
     'X-Api-Key': ENV_CONFIG.API_KEY,
-    'ngrok-skip-browser-warning': 'true', // Bypass ngrok browser warning
+    ...(__DEV__ ? { 'ngrok-skip-browser-warning': 'true' } : {}),
+  },
+});
+
+// Dedicated client for token refresh (includes X-Api-Key + timeout, avoids interceptor recursion)
+const refreshClient = axios.create({
+  baseURL: BASE_URL,
+  timeout: 15000,
+  headers: {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'X-Api-Key': ENV_CONFIG.API_KEY,
   },
 });
 
@@ -32,6 +43,8 @@ const processQueue = (error: any, token: string | null = null) => {
       prom.reject(error);
     } else if (token) {
       prom.resolve(token);
+    } else {
+      prom.reject(new Error('Token refresh did not return a valid access token'));
     }
   });
   failedQueue = [];
@@ -40,8 +53,9 @@ const processQueue = (error: any, token: string | null = null) => {
 // Request interceptor
 api.interceptors.request.use(
   async (config) => {
-    // Debug logging for network requests
-    console.log(`🌐 API ${config.method?.toUpperCase()}: ${config.url}`, config.params || "");
+    if (__DEV__) {
+      console.log(`🌐 API ${config.method?.toUpperCase()}: ${config.url}`, config.params || "");
+    }
     try {
       // 1. Try in-memory Zustand store first (instant, synchronous)
       let token: string | null = null;
@@ -73,10 +87,11 @@ api.interceptors.request.use(
         delete config.headers.skipAuth;
       }
 
-      // Add requestType: "inbound" only to POST/PUT/PATCH requests (skip object-spread on FormData)
+      // Add requestType: "inbound" only to POST/PUT/PATCH plain objects or FormData (never destroy arrays/strings)
       if (['post', 'put', 'patch'].includes(config.method?.toLowerCase() || '')) {
         if (config.data instanceof FormData) {
           config.headers['Content-Type'] = 'multipart/form-data';
+          config.timeout = Math.max(config.timeout || 0, 60000);
           if (!(config.data as any).getAll || (config.data as any).getAll('requestType').length === 0) {
             config.data.append('requestType', 'inbound');
           }
@@ -90,14 +105,16 @@ api.interceptors.request.use(
             ...config.data,
             requestType: 'inbound',
           };
-        } else {
+        } else if (config.data === undefined || config.data === null) {
           config.data = { requestType: 'inbound' };
         }
       }
 
       return config;
     } catch (error) {
-      console.error('Request interceptor error:', error);
+      if (__DEV__) {
+        console.error('Request interceptor error:', error);
+      }
       return config;
     }
   },
@@ -109,25 +126,31 @@ api.interceptors.request.use(
 // Response interceptor
 api.interceptors.response.use(
   (response) => {
-    console.log(`✅ API Response [${response.status}]: ${response.config.url}`);
+    if (__DEV__) {
+      console.log(`✅ API Response [${response.status}]: ${response.config.url}`);
+    }
     return response;
   },
   async (error) => {
     const originalRequest = error.config;
-    console.error(`❌ API Error [${error.response?.status}]: ${originalRequest?.url}`, error.response?.data || error.message);
+    if (__DEV__) {
+      console.error(`❌ API Error [${error.response?.status}]: ${originalRequest?.url}`, error.response?.data || error.message);
 
-    if (!error.response) {
-      console.error('🌐 Detailed Network Error Info:', {
-        message: error.message,
-        code: error.code,
-        config: error.config?.url,
-        isAxiosError: error.isAxiosError,
-      });
+      if (!error.response) {
+        console.error('🌐 Detailed Network Error Info:', {
+          message: error.message,
+          code: error.code,
+          config: error.config?.url,
+          isAxiosError: error.isAxiosError,
+        });
+      }
     }
 
     // Handle 429 Too Many Requests (Throttling)
     if (error.response?.status === 429) {
-      console.warn('⚠️ API throttling detected:', error.response?.data);
+      if (__DEV__) {
+        console.warn('⚠️ API throttling detected:', error.response?.data);
+      }
       
       const detail = error.response?.data?.detail;
       const waitTimeMatch = detail?.match(/(\d+)\s*seconds?/i);
@@ -140,7 +163,7 @@ api.interceptors.response.use(
     // Handle 401 Unauthorized
     if (error.response?.status === 401) {
       // 1. Never treat login or registration failures as session expiry.
-      // These are form submission errors (e.g. invalid credentials or user deleted).
+      // Do NOT flush failedQueue here — an unrelated authenticated refresh may be in flight.
       const isLoginOrRegisterEndpoint =
         originalRequest?.url?.includes(AUTH_ENDPOINTS.LOGIN) ||
         originalRequest?.url?.includes(USER_ENDPOINTS.LOGIN) ||
@@ -148,15 +171,12 @@ api.interceptors.response.use(
         originalRequest?.url?.includes(USER_ENDPOINTS.REGISTER);
 
       if (isLoginOrRegisterEndpoint) {
-        processQueue(error, null);
         return Promise.reject(error);
       }
 
       const hadAuthHeader = !!originalRequest?.headers?.Authorization;
       if (!hadAuthHeader) {
         // Request was sent without credentials (user already logged out or guest).
-        // Simply reject the request without triggering an unauthorized logout cascade.
-        processQueue(error, null);
         return Promise.reject(error);
       }
 
@@ -196,6 +216,7 @@ api.interceptors.response.use(
           failedQueue.push({ resolve, reject });
         })
           .then((newToken) => {
+            originalRequest._retry = true;
             originalRequest.headers.Authorization = `Bearer ${newToken}`;
             return api(originalRequest);
           })
@@ -217,17 +238,22 @@ api.interceptors.response.use(
         }
 
         if (refreshToken) {
-          const response = await axios.post(`${BASE_URL}${AUTH_ENDPOINTS.REFRESH_TOKEN}`, { 
-            refresh: refreshToken 
+          const response = await refreshClient.post(AUTH_ENDPOINTS.REFRESH_TOKEN, {
+            refresh: refreshToken,
           });
-          const newToken = response.data.access_token || response.data.access;
-          const newRefreshToken = response.data.refresh_token || refreshToken;
-          
+          const payload = response.data?.data || response.data || {};
+          const newToken: string | undefined = payload.access_token || payload.access;
+          const newRefreshToken: string = payload.refresh_token || payload.refresh || refreshToken;
+
+          if (!newToken) {
+            throw new Error('Invalid token refresh response');
+          }
+
           await secureStorage.setSecureItem('auth_token', newToken);
-          await AsyncStorage.setItem('auth_token', newToken);
+          await AsyncStorage.removeItem('auth_token').catch(() => {});
           if (newRefreshToken) {
             await secureStorage.setSecureItem('refresh_token', newRefreshToken);
-            await AsyncStorage.setItem('refresh_token', newRefreshToken);
+            await AsyncStorage.removeItem('refresh_token').catch(() => {});
           }
 
           // Sync with the Zustand store to notify hooks (like useWebSocket)
@@ -235,7 +261,9 @@ api.interceptors.response.use(
             const { useUserStore } = require('../stores/userStore');
             useUserStore.getState().setTokens(newToken, newRefreshToken);
           } catch (e) {
-            console.error('⚠️ Failed to sync refreshed token to store:', e);
+            if (__DEV__) {
+              console.error('⚠️ Failed to sync refreshed token to store:', e);
+            }
           }
 
           processQueue(null, newToken);
@@ -262,22 +290,34 @@ api.interceptors.response.use(
           }
           return Promise.reject(error);
         }
-      } catch (refreshError) {
+      } catch (refreshError: any) {
         processQueue(refreshError, null);
-        try {
-          const { useUserStore } = require('../stores/userStore');
-          useUserStore.getState().logout();
-        } catch (_) {}
-        await secureStorage.clearAllData().catch(() => {});
-        await AsyncStorage.multiRemove([
-          'auth_token',
-          'refresh_token',
-          'user_data',
-          'is_logged_in',
-          'current_active_role',
-          'user_roles_data'
-        ]).catch(() => {});
-        authEvents.onUnauthorized.emit();
+        // Only wipe session & log out on explicit auth rejection (400/401/403).
+        // Transient offline/network/5xx errors must NOT log the user out.
+        const refreshStatus = refreshError?.response?.status;
+        const isExplicitAuthRejection =
+          refreshStatus === 400 ||
+          refreshStatus === 401 ||
+          refreshStatus === 403 ||
+          refreshError?.response?.data?.code === 'token_not_valid';
+
+        if (isExplicitAuthRejection) {
+          try {
+            const { useUserStore } = require('../stores/userStore');
+            useUserStore.getState().logout();
+          } catch (_) {}
+          await secureStorage.clearAllData().catch(() => {});
+          await AsyncStorage.multiRemove([
+            'auth_token',
+            'refresh_token',
+            'user_data',
+            'is_logged_in',
+            'current_active_role',
+            'user_roles_data'
+          ]).catch(() => {});
+          authEvents.onUnauthorized.emit();
+        }
+        return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
       }

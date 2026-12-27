@@ -8,16 +8,19 @@ import { userAPI } from '@/lib/api/user';
 import { sellerRoutes } from '@/constants/routes';
 import { icons } from '@/constants';
 import { useQueryClient } from '@tanstack/react-query';
+import { isAllowedPaymentUrl } from '@/utils/urlSecurity';
 
 const SubscriptionPayment = () => {
   const params = useLocalSearchParams();
   const paymentUrl = params.paymentUrl as string;
   const paymentReference = params.paymentReference as string;
   const amount = Number(params.amount ?? 15000);
+  const isVehicleRental = params.isVehicleRental === 'true';
 
   const [loading, setLoading] = useState(true);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
   const hasNavigatedRef = useRef(false);
@@ -44,27 +47,40 @@ const SubscriptionPayment = () => {
     if (hasNavigatedRef.current) return;
     hasNavigatedRef.current = true;
     setIsVerifying(true);
+    setVerificationError(null);
 
     try {
-      await userAPI.subscribeMerchant({
+      const payload = {
         payment_reference: paymentReference,
         payment_url: paymentUrl,
         amount,
-      });
+      };
+
+      if (isVehicleRental) {
+        await userAPI.subscribeVehicleRental(payload);
+      } else {
+        await userAPI.subscribeMerchant(payload);
+      }
 
       // Invalidate profiles cache immediately to sync Pro status
       queryClient.invalidateQueries({ queryKey: ['userProfile'] });
 
       setIsSuccess(true);
     } catch (err: any) {
-      console.error('Subscription confirmation error:', err);
-      // Even if the API call fails, the payment was made — show the success screen
-      queryClient.invalidateQueries({ queryKey: ['userProfile'] });
-      setIsSuccess(true);
+      if (__DEV__) {
+        console.error('Subscription confirmation error:', err);
+      }
+      // Do NOT falsely mark subscription as activated on backend error — allow retry
+      hasNavigatedRef.current = false;
+      setVerificationError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'We could not confirm your subscription yet. If you were charged, tap Retry Verification.'
+      );
     } finally {
       setIsVerifying(false);
     }
-  }, [paymentReference, paymentUrl, amount, queryClient]);
+  }, [paymentReference, paymentUrl, amount, isVehicleRental, queryClient]);
 
   const handleFailure = useCallback(() => {
     if (hasNavigatedRef.current) return;
@@ -95,32 +111,52 @@ const SubscriptionPayment = () => {
       return;
     }
 
-    const successPatterns = ['trxref=', 'reference=', 'paystack.com/close', 'status=success'];
+    // Only treat explicit callback URLs or verified success params as success.
+    // Never match bare 'reference=' (present in initial Paystack URL) or 'paystack.com/close' (cancel).
+    const isCallbackDomain = urlLower.includes('ogamechanic.org/subscription/callback');
+    const successPatterns = ['trxref=', 'status=success'];
     const failurePatterns = ['status=failed', 'status=cancelled'];
-    const successTitlePatterns = ['transaction successful', 'payment successful', 'approved'];
-    const failureTitlePatterns = ['transaction failed', 'payment failed', 'declined'];
 
-    if (
-      successPatterns.some((p) => urlLower.includes(p)) ||
-      successTitlePatterns.some((p) => titleLower.includes(p))
-    ) {
+    if (isCallbackDomain || successPatterns.some((p) => urlLower.includes(p))) {
       handleSuccess();
-    } else if (
-      failurePatterns.some((p) => urlLower.includes(p)) ||
-      failureTitlePatterns.some((p) => titleLower.includes(p))
-    ) {
+    } else if (failurePatterns.some((p) => urlLower.includes(p))) {
       handleFailure();
     }
   }, [handleSuccess, handleFailure]);
 
-  if (!paymentUrl) {
+  if (!paymentUrl || !isAllowedPaymentUrl(paymentUrl)) {
     return (
       <SafeAreaView className="flex-1 bg-white items-center justify-center px-6" edges={['top']}>
         <Text className="text-red-500 text-center text-base font-NunitoSemiBold mb-4">
-          Payment URL not available. Please try again.
+          Invalid or unavailable payment URL. Please try again.
         </Text>
         <TouchableOpacity onPress={() => router.back()} className="bg-primary-500 px-6 py-3 rounded-xl">
           <Text className="text-white font-NunitoBold">Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  if (verificationError) {
+    return (
+      <SafeAreaView className="flex-1 bg-white items-center justify-center px-6" edges={['top']}>
+        <Text className="text-xl font-NunitoExtraBold text-gray-900 text-center mb-2">
+          Verification Pending
+        </Text>
+        <Text className="text-sm font-NunitoMedium text-gray-500 text-center mb-6 leading-6">
+          {verificationError}
+        </Text>
+        <TouchableOpacity
+          onPress={handleSuccess}
+          className="bg-primary-500 w-full py-4 rounded-2xl items-center mb-3"
+        >
+          <Text className="text-white font-NunitoBold text-base">Retry Verification</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          className="bg-gray-100 w-full py-3.5 rounded-2xl items-center"
+        >
+          <Text className="text-gray-700 font-NunitoBold text-sm">Go Back</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -260,6 +296,9 @@ const SubscriptionPayment = () => {
           injectedJavaScript={`
             (function() {
               window.addEventListener('message', function(e) {
+                if (e.origin && !/^https:\\/\\/([a-z0-9-]+\\.)?paystack\\.(com|co)$/i.test(e.origin)) {
+                  return;
+                }
                 if (e.data && (e.data.event === 'successful' || e.data.event === 'cancelled' || e.data.event === 'closed')) {
                   if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(e.data));
                 }
@@ -272,8 +311,9 @@ const SubscriptionPayment = () => {
           domStorageEnabled={true}
           startInLoadingState={false}
           cacheEnabled={false}
-          thirdPartyCookiesEnabled={true}
-          originWhitelist={['https://*', 'http://*', 'ogamechanic://*']}
+          thirdPartyCookiesEnabled={false}
+          sharedCookiesEnabled={false}
+          originWhitelist={['https://*', 'ogamechanic://*']}
           onShouldStartLoadWithRequest={(request) => {
             const { url } = request;
             if (url.startsWith('ogamechanic://')) {

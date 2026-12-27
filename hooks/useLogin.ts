@@ -41,18 +41,18 @@ export const useLogin = () => {
             };
             
             await AsyncStorage.multiSet([
-              ['auth_token', access],
-              ['refresh_token', refresh],
               ['user_data', JSON.stringify(userData)],
               ['is_logged_in', 'true'],
               ['current_active_role', initialRole],
             ]);
+            // Remove any legacy plaintext tokens from AsyncStorage
+            await AsyncStorage.multiRemove(['auth_token', 'refresh_token']).catch(() => {});
 
             try {
               await secureStorage.setAuthTokens(access, refresh);
               await secureStorage.setUserData(userData);
             } catch (secErr) {
-              console.warn('Could not save to secureStorage:', secErr);
+              if (__DEV__) console.warn('Could not save to secureStorage:', secErr);
             }
 
             // Synchronize with the Zustand store to notify all hooks (including WebSockets)
@@ -60,8 +60,9 @@ export const useLogin = () => {
               const { useUserStore } = require('../stores/userStore');
               useUserStore.getState().setTokens(access, refresh);
               useUserStore.getState().setUser(userData);
+              useUserStore.getState().setActiveRole(initialRole);
             } catch (e) {
-              console.error('⚠️ Failed to sync login data to Zustand store:', e);
+              if (__DEV__) console.error('⚠️ Failed to sync login data to Zustand store:', e);
             }
 
             // Register device for push notifications globally across all roles
@@ -108,18 +109,17 @@ export const useLogin = () => {
               };
               
               await AsyncStorage.multiSet([
-                ['auth_token', access],
-                ['refresh_token', refresh],
                 ['user_data', JSON.stringify(userData)],
                 ['is_logged_in', 'true'],
                 ['current_active_role', initialRole],
               ]);
+              await AsyncStorage.multiRemove(['auth_token', 'refresh_token']).catch(() => {});
 
               try {
                 await secureStorage.setAuthTokens(access, refresh);
                 await secureStorage.setUserData(userData);
               } catch (secErr) {
-                console.warn('Could not save to secureStorage:', secErr);
+                if (__DEV__) console.warn('Could not save to secureStorage:', secErr);
               }
 
               // Synchronize with the Zustand store (fallback path)
@@ -127,8 +127,9 @@ export const useLogin = () => {
                 const { useUserStore } = require('../stores/userStore');
                 useUserStore.getState().setTokens(access, refresh);
                 useUserStore.getState().setUser(userData);
+                useUserStore.getState().setActiveRole(initialRole);
               } catch (e) {
-                console.error('⚠️ Failed to sync login data to Zustand store (fallback):', e);
+                if (__DEV__) console.error('⚠️ Failed to sync login data to Zustand store (fallback):', e);
               }
 
               // Register device for push notifications globally across all roles

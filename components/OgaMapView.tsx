@@ -29,11 +29,18 @@ export const MapView = forwardRef<MapViewRef, MapViewProps>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     animateToRegion: (region: MapRegion, duration: number = 1000) => {
-      if (isMapLoaded) {
+      if (
+        isMapLoaded &&
+        Number.isFinite(region.latitude) &&
+        Number.isFinite(region.longitude)
+      ) {
+        const safeLat = Number(region.latitude);
+        const safeLng = Number(region.longitude);
+        const safeDuration = Number.isFinite(duration) && duration > 0 ? duration / 1000 : 1;
         const script = `
           if (window.map) {
-            window.map.flyTo([${region.latitude}, ${region.longitude}], 15, {
-              duration: ${duration / 1000}
+            window.map.flyTo([${safeLat}, ${safeLng}], 15, {
+              duration: ${safeDuration}
             });
           }
         `;
@@ -182,7 +189,7 @@ export const MapView = forwardRef<MapViewRef, MapViewProps>((props, ref) => {
     <View style={[styles.map, style]}>
       <WebView
         ref={webViewRef}
-        originWhitelist={['*']}
+        originWhitelist={['about:blank', 'https://*']}
         source={{ html }}
         style={styles.map}
         onLoad={() => setIsMapLoaded(true)}

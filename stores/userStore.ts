@@ -10,6 +10,8 @@ interface UserState {
   user: UserProfile | null;
   accessToken: string | null;
   refreshToken: string | null;
+  activeRole: string | null;
+  isSwitchingRole: boolean;
   isAuthenticated: boolean;
   loading: boolean;
   error: string | null;
@@ -23,6 +25,8 @@ interface UserState {
   clearError: () => void;
   setUser: (user: UserProfile) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
+  setActiveRole: (role: string | null) => void;
+  setSwitchingRole: (switching: boolean) => void;
 }
 
 export const useUserStore = create<UserState>()(
@@ -32,6 +36,8 @@ export const useUserStore = create<UserState>()(
       user: null,
       accessToken: null,
       refreshToken: null,
+      activeRole: null,
+      isSwitchingRole: false,
       isAuthenticated: false,
       loading: false,
       error: null,
@@ -45,9 +51,8 @@ export const useUserStore = create<UserState>()(
           const response = await userAPI.login(credentials);
           
           if (response.status && response.data) {
-            // Store tokens and user data
-            await AsyncStorage.setItem('auth_token', response.data.access);
-            await AsyncStorage.setItem('refresh_token', response.data.refresh);
+            // Store tokens securely (Keychain/Keystore) and non-sensitive user data
+            await secureStorage.setAuthTokens(response.data.access, response.data.refresh);
             await AsyncStorage.setItem('user_data', JSON.stringify(response.data.user));
             
             set({
@@ -143,6 +148,8 @@ export const useUserStore = create<UserState>()(
           user: null,
           accessToken: null,
           refreshToken: null,
+          activeRole: null,
+          isSwitchingRole: false,
           isAuthenticated: false,
           error: null,
         });
@@ -179,14 +186,22 @@ export const useUserStore = create<UserState>()(
       setTokens: (accessToken: string, refreshToken: string) => {
         set({ accessToken, refreshToken, isAuthenticated: true });
       },
+
+      setActiveRole: (role: string | null) => {
+        set({ activeRole: role });
+      },
+
+      setSwitchingRole: (switching: boolean) => {
+        set({ isSwitchingRole: switching });
+      },
     }),
     {
       name: 'user-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // Never persist JWT tokens in plaintext AsyncStorage; tokens live in Keychain/Keystore (secureStorage)
       partialize: (state) => ({
         user: state.user,
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
+        activeRole: state.activeRole,
         isAuthenticated: state.isAuthenticated,
       }),
       onRehydrateStorage: () => {

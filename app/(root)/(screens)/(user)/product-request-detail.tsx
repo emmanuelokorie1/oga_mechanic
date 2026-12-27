@@ -36,14 +36,20 @@ const ProductRequestDetail = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const hasLoadedRef = React.useRef(false);
 
   const loadDetail = useCallback(
     async (showSpinner = false) => {
-      if (!requestId) return;
+      if (!requestId) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
       if (showSpinner) setIsLoading(true);
       try {
         const data = await productRequestsAPI.getRequestDetail(requestId);
         setItem(data);
+        hasLoadedRef.current = true;
       } catch (err) {
         showToast.error(getApiErrorMessage(err, 'products'));
       } finally {
@@ -56,7 +62,7 @@ const ProductRequestDetail = () => {
 
   useFocusEffect(
     useCallback(() => {
-      loadDetail(!item);
+      loadDetail(!hasLoadedRef.current);
     }, [loadDetail])
   );
 
@@ -303,12 +309,16 @@ const ProductRequestDetail = () => {
             return (
               <TouchableOpacity
                 key={reply.id}
-                onPress={() =>
+                onPress={() => {
+                  if (!reply.product?.id) {
+                    showToast.error('This product is no longer available.');
+                    return;
+                  }
                   router.push({
                     pathname: routes.ProductDetail as any,
                     params: { id: reply.product.id },
-                  })
-                }
+                  });
+                }}
                 activeOpacity={0.82}
                 className="bg-white rounded-2xl p-4 mb-3 border border-gray-200/80"
               >

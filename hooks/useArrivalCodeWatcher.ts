@@ -13,12 +13,12 @@ import { useActiveRoleProfile } from '@/hooks/useUserProfile';
 export const useArrivalCodeWatcher = () => {
   const { isMechanic, isMerchant, isVehicleRental } = useActiveRoleProfile();
   const isCustomerRole = !isMechanic && !isMerchant && !isVehicleRental;
-  const isAwaitingVerification = useArrivalCodeStore((state) => state.isVisible && !state.isVerified);
 
+  // CustomerArrivalCodeModal handles targeted polling for the active order detail;
+  // avoid duplicating 2s full-list polling here.
   const { data: userRequestsRes } = useUserRepairRequests(
     undefined, 
-    isCustomerRole, 
-    { refetchInterval: isAwaitingVerification ? 2000 : false }
+    isCustomerRole
   );
   const fetchingDetailRef = useRef<Record<string, boolean>>({});
 

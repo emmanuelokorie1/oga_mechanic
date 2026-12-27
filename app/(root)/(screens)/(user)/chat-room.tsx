@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import ChatScreen from '@/components/templates/ChatScreen';
@@ -6,6 +6,7 @@ import { useP2PChatSocket } from '@/hooks/useP2PChatSocket';
 import { useUserStore } from '@/stores/userStore';
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
 import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
+import { ChatProductReference, encodeProductRefMessage } from '@/utils/chatUtils';
 
 const ChatRoomScreen = () => {
   const params = useLocalSearchParams();
@@ -13,6 +14,18 @@ const ChatRoomScreen = () => {
   const participantName = params.participantName as string;
   const participantAvatar = params.participantAvatar as string;
   const headerSubtitle = (params.subtitle as string) || "Direct Chat";
+
+  const [pendingProductRef, setPendingProductRef] = useState<ChatProductReference | null>(() => {
+    const pid = typeof params.productId === 'string' ? params.productId.trim() : '';
+    if (!pid) return null;
+    return {
+      id: pid,
+      name: (typeof params.productName === 'string' && params.productName) || 'Product Listing',
+      price: typeof params.productPrice === 'string' ? params.productPrice : '',
+      image: typeof params.productImage === 'string' ? params.productImage : '',
+      category: typeof params.productCategory === 'string' ? params.productCategory : '',
+    };
+  });
   
   const currentUser = useUserStore(state => state.user);
   const userEmail = (currentUser?.email || '').toLowerCase();
@@ -26,9 +39,12 @@ const ChatRoomScreen = () => {
     messages,
     isTyping,
     isLoadingHistory,
+    isConnected,
     sendMessage,
+    retryMessage,
     sendTypingStatus,
     markMessagesAsRead,
+    reconnect,
   } = useP2PChatSocket(roomId);
 
   // Map backend messages to UI format
@@ -89,13 +105,19 @@ const ChatRoomScreen = () => {
       name,
       avatar,
       phone: (params.participantPhone as string) || "",
-      isOnline: true,
+      isOnline: isConnected,
     };
-  }, [roomsData, roomId, participantName, participantAvatar, params.participantPhone]);
+  }, [roomsData, roomId, participantName, participantAvatar, params.participantPhone, isConnected]);
 
   const handleSendMessage = useCallback((text: string) => {
-    sendMessage(text);
-  }, [sendMessage]);
+    if (pendingProductRef) {
+      const encoded = encodeProductRefMessage(pendingProductRef, text);
+      sendMessage(encoded);
+      setPendingProductRef(null);
+    } else {
+      sendMessage(text);
+    }
+  }, [sendMessage, pendingProductRef]);
 
   const handleTyping = useCallback((typing: boolean) => {
     sendTypingStatus(typing);
@@ -106,10 +128,16 @@ const ChatRoomScreen = () => {
       participant={participant}
       messages={mappedMessages}
       onSendMessage={handleSendMessage}
+      onRetryMessage={retryMessage}
       onTyping={handleTyping}
+      onReconnect={reconnect}
+      isConnected={isConnected}
       isTyping={isTyping}
       isLoadingHistory={isLoadingHistory}
       headerSubtitle={headerSubtitle}
+      showAttachmentButton={false}
+      attachedProduct={pendingProductRef}
+      onDismissAttachedProduct={() => setPendingProductRef(null)}
     />
   );
 };

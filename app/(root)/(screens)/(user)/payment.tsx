@@ -9,6 +9,7 @@ import { routes } from "@/constants/routes";
 import { usePaymentPolling } from "@/hooks/usePayment";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { mechanicAPI } from "@/lib/api/mechanic";
+import { isAllowedPaymentUrl } from "@/utils/urlSecurity";
 
 // Payment timeout in milliseconds (20 seconds)
 const PAYMENT_TIMEOUT_MS = 20000;
@@ -454,9 +455,11 @@ const Payment = () => {
       )}
 
       {/* Error State */}
-      {error && (
+      {(error || !isAllowedPaymentUrl(paymentUrl)) && (
         <View className="flex-1 items-center justify-center px-5">
-          <Text className="text-red-500 text-center text-lg mb-4">{error}</Text>
+          <Text className="text-red-500 text-center text-lg mb-4">
+            {error || "Invalid or untrusted payment URL. Please try again."}
+          </Text>
           <TouchableOpacity
             onPress={() => router.back()}
             className="bg-primary-500 px-6 py-3 rounded-lg"
@@ -467,7 +470,7 @@ const Payment = () => {
       )}
 
       {/* WebView */}
-      {!error && (
+      {!error && isAllowedPaymentUrl(paymentUrl) && (
         <WebView
           ref={webViewRef}
           source={{ uri: paymentUrl }}
@@ -516,8 +519,11 @@ const Payment = () => {
                 }
               }
 
-              // 1. Listen for standard Paystack/Browser message events
+              // 1. Listen for standard Paystack/Browser message events (validate origin)
               window.addEventListener('message', function(e) {
+                if (e.origin && !/^https:\\/\\/([a-z0-9-]+\\.)?paystack\\.(com|co)$/i.test(e.origin)) {
+                  return;
+                }
                 if (e.data) {
                    // Forward relevant Paystack events
                    if (e.data.event === 'successful' || e.data.event === 'cancelled' || e.data.event === 'closed') {
@@ -584,10 +590,10 @@ const Payment = () => {
           // Security settings
           incognito={false}
           cacheEnabled={false}
-          thirdPartyCookiesEnabled={true}
-          sharedCookiesEnabled={true}
-          // Allow our deep link scheme
-          originWhitelist={['https://*', 'http://*', 'ogamechanic://*']}
+          thirdPartyCookiesEnabled={false}
+          sharedCookiesEnabled={false}
+          // Allow HTTPS and our deep link scheme only (block cleartext http)
+          originWhitelist={['https://*', 'ogamechanic://*']}
           // Intercept deep link navigation
           onShouldStartLoadWithRequest={(request) => {
             const { url } = request;

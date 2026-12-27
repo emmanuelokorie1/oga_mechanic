@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from 'react';
+import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import useWebSocket, { WebSocketMessage } from './useWebSocket';
@@ -1669,7 +1670,9 @@ export const useNotificationWebSocket = ({
           useArrivalCodeStore.getState().markVerified(orderId || undefined);
         }
 
-        if (triggerPush) {
+        // Only schedule a local OS heads-up notification when app is NOT in the foreground;
+        // in foreground, GlobalNotificationBanner already displays it (prevents duplicate banners).
+        if (triggerPush && AppState.currentState !== 'active') {
           // Do NOT send push notifications for new mechanic job dispatches to non-mechanics!
           if (isRepair && isNewDispatch && !isMechanic) {
             // Suppress push
@@ -1731,8 +1734,8 @@ export const useNotificationWebSocket = ({
           isRepairCompletedAftermath;
 
         if (!shouldSuppressBanner) {
-          const bannerKey = `${orderId || ''}-${type || ''}-${title}`;
-          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 2500)) {
+          const bannerKey = `${orderId || ''}-${title.trim().toLowerCase()}-${message.trim().toLowerCase()}`;
+          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 3000)) {
             useNotificationStore.getState().showNotification(
               title,
               message,
@@ -1873,7 +1876,9 @@ export const useNotificationWebSocket = ({
           useArrivalCodeStore.getState().markVerified(orderId || undefined);
         }
 
-        if (triggerPush) {
+        // Only schedule a local OS heads-up notification when app is NOT in the foreground;
+        // in foreground, GlobalNotificationBanner already displays it (prevents duplicate banners).
+        if (triggerPush && AppState.currentState !== 'active') {
           // Do NOT send push notifications for new mechanic job dispatches to non-mechanics!
           if (isRepair && isNewDispatch && !isMechanic) {
             // Suppress push
@@ -1934,8 +1939,8 @@ export const useNotificationWebSocket = ({
           isRepairCompletedAftermath;
 
         if (!shouldSuppressBanner) {
-          const bannerKey = `${orderId || ''}-${type || ''}-${title}`;
-          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 2500)) {
+          const bannerKey = `${orderId || ''}-${title.trim().toLowerCase()}-${message.trim().toLowerCase()}`;
+          if (!shouldThrottleInvalidation(`banner-${bannerKey}`, 3000)) {
             useNotificationStore.getState().showNotification(
               title,
               message,

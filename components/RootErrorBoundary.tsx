@@ -29,7 +29,9 @@ class RootErrorBoundary extends Component<Props, State> {
 
   private handleReset = () => {
     this.setState({ hasError: false, error: null });
-    router.replace('/');
+    try {
+      router.replace('/');
+    } catch (_) {}
   };
 
   public render() {
@@ -71,24 +73,26 @@ class RootErrorBoundary extends Component<Props, State> {
               The app encountered an unexpected error. Don't worry, your data is safe.
             </Text>
 
-            <View style={{ 
-              width: '100%', 
-              backgroundColor: '#F9FAFB', 
-              padding: 16, 
-              borderRadius: 16,
-              marginBottom: 32,
-              maxHeight: 200
-            }}>
-              <ScrollView>
-                <Text style={{ 
-                  fontSize: 12, 
-                  fontFamily: 'monospace', 
-                  color: '#EF4444' 
-                }}>
-                  {this.state.error?.toString()}
-                </Text>
-              </ScrollView>
-            </View>
+            {__DEV__ && this.state.error ? (
+              <View style={{ 
+                width: '100%', 
+                backgroundColor: '#F9FAFB', 
+                padding: 16, 
+                borderRadius: 16,
+                marginBottom: 32,
+                maxHeight: 200
+              }}>
+                <ScrollView>
+                  <Text style={{ 
+                    fontSize: 12, 
+                    fontFamily: 'monospace', 
+                    color: '#EF4444' 
+                  }}>
+                    {this.state.error?.toString()}
+                  </Text>
+                </ScrollView>
+              </View>
+            ) : null}
 
             <TouchableOpacity
               onPress={this.handleReset}

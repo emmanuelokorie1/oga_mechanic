@@ -3,6 +3,7 @@ import { isRunningInExpoGo } from 'expo';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secureStorage } from '@/utils/secureStorage';
+import { formatTruncatedProductRefPreview } from '@/utils/chatUtils';
 
 const isExpoGo = () => {
   try {
@@ -377,6 +378,8 @@ export function formatBrandedNotificationCopy(
 
 export function sanitizeNotificationText(text: string): string {
   if (!text) return '';
+  const productPreview = formatTruncatedProductRefPreview(text);
+  if (productPreview) return productPreview;
   return text
     .replace(/in_transit/gi, 'on the way')
     .replace(/in_progress/gi, 'in progress')

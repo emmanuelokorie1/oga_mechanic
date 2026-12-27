@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useUserStore } from '../stores/userStore';
 import { ENV_CONFIG } from '../config/env';
@@ -167,7 +168,9 @@ export default function useWebSocket({
       shared.ws = socket;
 
       socket.onopen = () => {
-        console.log('🟢 [WebSocket Shared Connected]:', normalizedPath, `(Subscribers: ${shared?.subscribers.size})`);
+        if (__DEV__) {
+          console.log('🟢 [WebSocket Shared Connected]:', normalizedPath, `(Subscribers: ${shared?.subscribers.size})`);
+        }
         if (shared) {
           shared.reconnectAttempts = 0;
           shared.subscribers.forEach((sub) => {
@@ -216,7 +219,9 @@ export default function useWebSocket({
       };
 
       socket.onclose = (event) => {
-        console.log('🔴 [WebSocket Shared Disconnected]:', normalizedPath, event.code, event.reason);
+        if (__DEV__) {
+          console.log('🔴 [WebSocket Shared Disconnected]:', normalizedPath, event.code, event.reason);
+        }
         if (shared) {
           shared.ws = null;
           shared.subscribers.forEach((sub) => {
@@ -224,25 +229,61 @@ export default function useWebSocket({
             sub.onDisconnectRef.current?.();
           });
 
-          if (enabled && reconnect && shared.subscribers.size > 0) {
+          // Do not spin endlessly on explicit auth rejection codes or while app is backgrounded
+          const isAuthClose = event.code === 4001 || event.code === 4003 || event.code === 1008;
+          const isAppActive = AppState.currentState === 'active';
+          const MAX_RECONNECT_ATTEMPTS = 10;
+
+          if (
+            enabled &&
+            reconnect &&
+            !isAuthClose &&
+            isAppActive &&
+            shared.subscribers.size > 0 &&
+            shared.reconnectAttempts < MAX_RECONNECT_ATTEMPTS
+          ) {
             shared.reconnectAttempts += 1;
-            const backoff = Math.min(reconnectInterval * Math.pow(1.5, shared.reconnectAttempts - 1), 30000);
-            shared.reconnectTimeout = setTimeout(connect, backoff);
+            const baseBackoff = Math.min(reconnectInterval * Math.pow(1.5, shared.reconnectAttempts - 1), 30000);
+            const jittered = Math.round(baseBackoff * (0.85 + Math.random() * 0.3));
+            shared.reconnectTimeout = setTimeout(() => {
+              connectRef.current();
+            }, jittered);
           }
         }
       };
 
       socket.onerror = (err) => {
-        console.warn('⚠️ [WebSocket Shared Error]:', normalizedPath, err);
+        if (__DEV__) {
+          console.warn('⚠️ [WebSocket Shared Error]:', normalizedPath, err);
+        }
       };
     } catch (err) {
-      console.warn('⚠️ [WebSocket Shared Setup Failed]:', normalizedPath, err);
+      if (__DEV__) {
+        console.warn('⚠️ [WebSocket Shared Setup Failed]:', normalizedPath, err);
+      }
     }
-  }, [normalizedPath, enabled, reconnect, reconnectInterval, activeToken, storeToken, subscriberId]);
+  }, [normalizedPath, enabled, reconnect, reconnectInterval, storeToken || activeToken, subscriberId]);
+
+  const connectRef = useRef(connect);
+  connectRef.current = connect;
 
   useEffect(() => {
     connect();
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      const shared = sharedPool.get(normalizedPath);
+      if (nextState === 'active' && enabled) {
+        if (shared) {
+          shared.reconnectAttempts = 0;
+        }
+        connectRef.current();
+      } else if (nextState !== 'active' && shared?.reconnectTimeout) {
+        clearTimeout(shared.reconnectTimeout);
+        shared.reconnectTimeout = null;
+      }
+    });
+
     return () => {
+      appStateSub.remove();
       const shared = sharedPool.get(normalizedPath);
       if (shared) {
         shared.subscribers.delete(subscriberId);
@@ -261,7 +302,7 @@ export default function useWebSocket({
         }
       }
     };
-  }, [normalizedPath, connect, subscriberId]);
+  }, [normalizedPath, connect, subscriberId, enabled]);
 
   const sendMessage = useCallback((type: string, payload: object = {}, isRaw: boolean = false) => {
     const data = isRaw ? payload : { type, ...payload };
@@ -271,6 +312,11 @@ export default function useWebSocket({
     if (shared?.ws?.readyState === WebSocket.OPEN) {
       shared.ws.send(serialized);
     } else if (shared) {
+      // Drop ephemeral typing indicators while offline and cap queue to prevent unbounded memory growth
+      if (type === 'typing' || (data as any)?.type === 'typing') return;
+      if (shared.messageQueue.length >= 50) {
+        shared.messageQueue.shift();
+      }
       shared.messageQueue.push(serialized);
     }
   }, [normalizedPath]);

@@ -19,6 +19,7 @@ import { routes, mechanicRoutes } from '@/constants/routes';
 import { usePrimaryUserProfile, userProfileKeys } from '@/hooks/useUserProfile';
 import { extractChatRooms } from '@/lib/api/communications';
 import { useUserStore } from '@/stores/userStore';
+import { formatMessagePreview } from '@/utils/chatUtils';
 
 export interface NotificationTheme {
   category: string;
@@ -545,7 +546,11 @@ const GlobalNotificationBanner = () => {
                 {typeof title === 'string' ? title : String(title || '')}
               </Text>
               <Text className="text-slate-600 font-NunitoMedium text-[12.5px] leading-[17px]" numberOfLines={2}>
-                {typeof message === 'string' ? message : ((message as any)?.content || (message as any)?.text || String(message || ''))}
+                {formatMessagePreview(
+                  typeof message === 'string'
+                    ? message
+                    : (message as any)?.content || (message as any)?.text || String(message || '')
+                )}
               </Text>
             </View>
             <ChevronRightIcon size={16} color="#94A3B8" />

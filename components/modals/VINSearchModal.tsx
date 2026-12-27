@@ -12,12 +12,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Share,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from "expo-camera";
 import { WebView } from "react-native-webview";
+import { isAllowedPaymentUrl } from "@/utils/urlSecurity";
 import {
   XMarkIcon,
   WrenchScrewdriverIcon,
@@ -558,6 +559,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
   const hasScannedRef = useRef(false);
 
   const autoRanInitialVinRef = useRef<string | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   const loadBackendRecents = async () => {
     setIsLoadingRecents(true);
@@ -587,7 +589,10 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
     }
   }, [isVisible, initialVin]);
 
-  const handleSubmit = async (vinOverride?: string) => {
+  const handleSubmit = async (
+    vinOverride?: string,
+    prefetchedPaidReport?: PremiumVINHistory | null
+  ) => {
     const candidate = vinOverride ?? vin;
     const validation = validateVIN(candidate);
     if (!validation.valid) {
@@ -595,6 +600,7 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
       return;
     }
 
+    const requestId = ++searchRequestIdRef.current;
     setVin(validation.clean);
     setIsLoading(true);
     setError(null);
@@ -603,8 +609,9 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
 
     try {
       const result = await fetchFreeVINReport(validation.clean);
+      if (requestId !== searchRequestIdRef.current) return;
       setReport(result);
-      setPremiumHistory(result.paidReport || null);
+      setPremiumHistory(result.paidReport || prefetchedPaidReport || null);
       setActiveTab(
         result.ogaRepairHistory.length > 0 || result.isPaid ? "repairs" : "overview"
       );
@@ -613,19 +620,21 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {}
     } catch (err: any) {
+      if (requestId !== searchRequestIdRef.current) return;
       setError(err?.message || "Could not verify this VIN. Please try again.");
     } finally {
-      setIsLoading(false);
+      if (requestId === searchRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   const handleOpenRecent = (item: BackendVINHistoryItem) => {
-    // Pre-populate paid_report if already unlocked, and run fresh NHTSA + backend sync
-    if (item.is_paid && item.paid_report) {
-      const normalized = normalizeBackendPaidReport(item.paid_report);
-      setPremiumHistory(normalized);
-    }
-    handleSubmit(item.vin);
+    const normalized =
+      item.is_paid && item.paid_report
+        ? normalizeBackendPaidReport(item.paid_report)
+        : null;
+    handleSubmit(item.vin, normalized);
   };
 
   const handleRemoveRecent = async (vinToRemove: string) => {
@@ -797,6 +806,10 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
       }
 
       if (initResult.authorizationUrl && initResult.reference) {
+        if (!isAllowedPaymentUrl(initResult.authorizationUrl)) {
+          setPremiumError("Invalid payment URL returned by server. Please try again.");
+          return;
+        }
         hasHandledPaystackCallbackRef.current = false;
         setPaystackSession({
           url: initResult.authorizationUrl,
@@ -1475,8 +1488,15 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
           </View>
           <TouchableOpacity
             onPress={() => {
+              // Preserve payment reference so users who paid via USSD/bank transfer before closing can still verify
+              setPendingVerifyRef({
+                vin: paystackSession.vin,
+                reference: paystackSession.reference,
+              });
               setPaystackSession(null);
-              setPremiumError("Payment window closed before completion.");
+              setPremiumError(
+                "Payment window closed. If you already completed payment, tap Retry Payment Verification below."
+              );
             }}
             className="w-9 h-9 bg-gray-100 rounded-full items-center justify-center"
           >
@@ -1486,6 +1506,9 @@ const VINSearchModal: React.FC<VINSearchModalProps> = ({
 
         <WebView
           source={{ uri: paystackSession.url }}
+          originWhitelist={["https://*", "ogamechanic://*"]}
+          sharedCookiesEnabled={false}
+          thirdPartyCookiesEnabled={false}
           startInLoadingState
           renderLoading={() => (
             <View className="absolute inset-0 items-center justify-center bg-white">

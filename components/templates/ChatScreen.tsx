@@ -12,6 +12,7 @@ import {
   Alert,
   Pressable,
   Keyboard,
+  ScrollView,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,10 +22,12 @@ import {
   PaperAirplaneIcon, 
   PhoneIcon, 
   PaperClipIcon, 
-  UserIcon 
+  UserIcon,
+  XMarkIcon,
 } from "react-native-heroicons/outline";
 import ChatMessage from "@/components/cards/ChatMessage";
-import { Message } from "@/utils/chatUtils";
+import { ChatProductReference, Message, formatChatDateDivider } from "@/utils/chatUtils";
+import { formatCurrency } from "@/utils/useCurrencyFormatter";
 
 interface Participant {
   name: string;
@@ -38,11 +41,15 @@ interface ChatScreenProps {
   participant: Participant;
   messages: Message[];
   onSendMessage: (text: string) => void;
+  onRetryMessage?: (id: string | number) => void;
   onTyping?: (isTyping: boolean) => void;
+  isConnected?: boolean;
   isTyping?: boolean;
   isLoadingHistory?: boolean;
   initialText?: string;
   headerSubtitle?: string;
+  attachedProduct?: ChatProductReference | null;
+  onDismissAttachedProduct?: () => void;
   onCall?: () => void;
   onReconnect?: () => void;
   showAttachmentButton?: boolean;
@@ -55,11 +62,15 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
   participant,
   messages = [],
   onSendMessage,
+  onRetryMessage,
   onTyping,
+  isConnected = true,
   isTyping = false,
   isLoadingHistory = false,
   initialText,
   headerSubtitle = "Chat",
+  attachedProduct = null,
+  onDismissAttachedProduct,
   onCall,
   onReconnect,
   showAttachmentButton = true,
@@ -123,7 +134,7 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
   }, [onTyping]);
 
   const handleSendMessage = () => {
-    if (inputText.trim()) {
+    if (inputText.trim() || attachedProduct) {
       // Clear typing status immediately when message is sent
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
@@ -134,7 +145,7 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
         onTyping?.(false);
       }
 
-      onSendMessage(inputText.trim());
+      onSendMessage(inputText.trim() || "Hi, is this still available?");
       setInputText("");
 
       // Button press animation
@@ -219,9 +230,29 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
     </View>
   );
 
-  const renderMessage = useCallback(({ item }: { item: Message }) => (
-    <ChatMessage item={item} />
-  ), []);
+  const renderMessage = useCallback(
+    ({ item, index }: { item: Message; index: number }) => {
+      const currentLabel = formatChatDateDivider(item.timestamp);
+      const prevLabel = index > 0 ? formatChatDateDivider(messages[index - 1]?.timestamp) : '';
+      const showDivider = Boolean(currentLabel && currentLabel !== prevLabel);
+
+      return (
+        <View>
+          {showDivider && (
+            <View className="items-center my-3">
+              <View className="bg-slate-200/80 px-3 py-1 rounded-full">
+                <Text className="text-[11px] font-NunitoBold text-slate-600">
+                  {currentLabel}
+                </Text>
+              </View>
+            </View>
+          )}
+          <ChatMessage item={item} onRetry={onRetryMessage} />
+        </View>
+      );
+    },
+    [messages, onRetryMessage]
+  );
 
   const MessageSkeletonBubble = ({ isSent, width: w }: { isSent: boolean; width: number }) => {
     const pulseAnim = useRef(new Animated.Value(0.4)).current;
@@ -356,6 +387,20 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 80}
           >
 
+          {/* Subtle Reconnecting Status Strip */}
+          {!isConnected && !isLoadingHistory && (
+            <TouchableOpacity
+              onPress={onReconnect}
+              activeOpacity={0.8}
+              className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 flex-row items-center justify-center"
+            >
+              <View className="w-2 h-2 rounded-full bg-amber-500 mr-2" />
+              <Text className="text-xs font-NunitoBold text-amber-800">
+                Reconnecting to live chat… Tap to retry
+              </Text>
+            </TouchableOpacity>
+          )}
+
           {/* Messages Area */}
           {isLoadingHistory && messages.length === 0 ? (
             <ChatSkeleton />
@@ -396,15 +441,81 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
             className="bg-white border-t border-gray-100 px-4 pt-3 pb-8"
             style={{ marginBottom: Platform.OS === 'android' ? 10 : 0 }}
           >
-            <View className="flex-row items-end gap-x-3">
-              {/* Attachment Button */}
-              {showAttachmentButton && (
+            {/* Attached Product Inquiry Preview */}
+            {attachedProduct && (
+              <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-2xl p-2.5 mb-2.5">
+                {attachedProduct.image ? (
+                  <Image
+                    source={{ uri: attachedProduct.image }}
+                    className="w-11 h-11 rounded-xl bg-gray-200 mr-2.5"
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View className="w-11 h-11 rounded-xl bg-red-50 items-center justify-center mr-2.5">
+                    <Text className="text-base">🚗</Text>
+                  </View>
+                )}
+                <View className="flex-1 mr-2">
+                  <Text className="text-[10px] font-NunitoBold text-[#D30309] uppercase tracking-wider">
+                    Inquiring About
+                  </Text>
+                  <Text className="text-xs font-NunitoExtraBold text-gray-900" numberOfLines={1}>
+                    {attachedProduct.name}
+                  </Text>
+                  {attachedProduct.price ? (
+                    <Text className="text-[11px] font-NunitoBold text-emerald-700">
+                      {formatCurrency(attachedProduct.price)}
+                    </Text>
+                  ) : null}
+                </View>
+                {onDismissAttachedProduct && (
+                  <TouchableOpacity
+                    onPress={onDismissAttachedProduct}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    className="w-7 h-7 rounded-full bg-gray-200/70 items-center justify-center"
+                  >
+                    <XMarkIcon size={14} color="#475569" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {/* One-tap Quick Inquiry Chips when chatting about a listing */}
+            {attachedProduct && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                className="mb-2.5"
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {[
+                  "Is this still available?",
+                  "What's your last price?",
+                  "Can I inspect it?",
+                ].map((chip) => (
+                  <TouchableOpacity
+                    key={chip}
+                    onPress={() => onSendMessage(chip)}
+                    activeOpacity={0.8}
+                    className="bg-red-50 border border-red-200/80 px-3 py-1.5 rounded-full"
+                  >
+                    <Text className="text-xs font-NunitoBold text-[#D30309]">
+                      {chip}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <View className="flex-row items-end gap-x-2.5">
+              {/* Attachment Button (only render when upload handler is wired) */}
+              {showAttachmentButton && !!onAttachFile && (
                 <TouchableOpacity
                   onPress={handleAttachment}
-                  className="w-11 h-11 bg-gray-100 rounded-2xl items-center justify-center active:bg-gray-200 transition-colors"
+                  className="w-12 h-12 bg-gray-100 rounded-2xl items-center justify-center active:bg-gray-200"
                   activeOpacity={0.7}
                 >
-                  <PaperClipIcon size={22} color="#64748b" />
+                  <PaperClipIcon size={21} color="#64748b" />
                 </TouchableOpacity>
               )}
 
@@ -418,11 +529,13 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
                   placeholderTextColor="#94a3b8"
                   multiline
                   maxLength={1000}
+                  textAlignVertical="center"
                   style={{
                     backgroundColor: "#f1f5f9",
                     borderRadius: 24,
                     paddingHorizontal: 18,
-                    paddingVertical: 12,
+                    paddingTop: Platform.OS === "ios" ? 13 : 11,
+                    paddingBottom: Platform.OS === "ios" ? 13 : 11,
                     fontSize: 16,
                     lineHeight: 22,
                     maxHeight: 130,
@@ -438,16 +551,16 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
               <Animated.View style={{ transform: [{ scale: sendButtonScale }] }}>
                 <TouchableOpacity
                   onPress={handleSendMessage}
-                  disabled={!inputText.trim()}
-                  className="w-11 h-11 rounded-2xl items-center justify-center"
+                  disabled={!inputText.trim() && !attachedProduct}
+                  className="w-12 h-12 rounded-2xl items-center justify-center"
                   style={{
-                    backgroundColor: inputText.trim() ? "#D30309" : "#e2e8f0",
+                    backgroundColor: inputText.trim() || attachedProduct ? "#D30309" : "#e2e8f0",
                   }}
                   activeOpacity={0.85}
                 >
                   <PaperAirplaneIcon
                     size={20}
-                    color={inputText.trim() ? "#fff" : "#94a3b8"}
+                    color={inputText.trim() || attachedProduct ? "#fff" : "#94a3b8"}
                     style={{ transform: [{ rotate: "-35deg" }] }}
                   />
                 </TouchableOpacity>

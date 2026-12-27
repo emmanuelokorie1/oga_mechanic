@@ -82,6 +82,7 @@ const SellerSubscription = () => {
             paymentUrl: response.data.payment_url,
             paymentReference: response.data.payment_reference || response.data.reference,
             amount: String(response.data.amount || SUBSCRIPTION_AMOUNT),
+            isVehicleRental: isVehicleRental ? 'true' : 'false',
           },
         });
       } else {

@@ -204,7 +204,7 @@ const MechanicOrderDetails = () => {
         // Watch location if in transit
         if (orderData?.data?.status === 'in_transit') {
           try {
-            locationSubscription.current = await Location.watchPositionAsync(
+            const sub = await Location.watchPositionAsync(
               {
                 accuracy: Location.Accuracy.Balanced,
                 timeInterval: 10000,
@@ -219,12 +219,18 @@ const MechanicOrderDetails = () => {
                 }
               }
             );
+            // Prevent native GPS watcher leak if screen unmounted while watchPositionAsync was resolving
+            if (!isMounted) {
+              sub.remove();
+            } else {
+              locationSubscription.current = sub;
+            }
           } catch (err) {
-            console.error('Error starting location watch:', err);
+            if (__DEV__) console.error('Error starting location watch:', err);
           }
         }
       } catch (error) {
-        console.error('General location error:', error);
+        if (__DEV__) console.error('General location error:', error);
       }
     };
 
@@ -236,6 +242,7 @@ const MechanicOrderDetails = () => {
       isMounted = false;
       if (locationSubscription.current) {
         locationSubscription.current.remove();
+        locationSubscription.current = null;
       }
     };
   }, [orderId, orderData?.data?.status]);

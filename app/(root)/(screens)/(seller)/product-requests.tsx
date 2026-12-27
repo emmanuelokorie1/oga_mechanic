@@ -39,18 +39,23 @@ const SellerProductRequests = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasLoadedRef = React.useRef(false);
+  const searchRef = React.useRef('');
+  searchRef.current = search;
 
   const loadRequests = useCallback(
-    async (queryText = search, showSpinner = false) => {
+    async (queryText?: string, showSpinner = false) => {
+      const effectiveQuery = queryText !== undefined ? queryText : searchRef.current;
       if (showSpinner) setIsLoading(true);
       setError(null);
       try {
         const res = await productRequestsAPI.getRequests({
           scope: 'marketplace',
-          search: queryText.trim() || undefined,
+          search: effectiveQuery.trim() || undefined,
           page_size: 30,
         });
         setRequests(res.results || []);
+        hasLoadedRef.current = true;
       } catch (err) {
         setError(getApiErrorMessage(err, 'products'));
       } finally {
@@ -58,14 +63,23 @@ const SellerProductRequests = () => {
         setIsRefreshing(false);
       }
     },
-    [search]
+    []
   );
 
   useFocusEffect(
     useCallback(() => {
-      loadRequests(search, requests.length === 0);
+      loadRequests(searchRef.current, !hasLoadedRef.current);
     }, [loadRequests])
   );
+
+  // Debounce search typing instead of firing on every keystroke
+  React.useEffect(() => {
+    if (!hasLoadedRef.current) return;
+    const timer = setTimeout(() => {
+      loadRequests(search, false);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search, loadRequests]);
 
   const renderItem = ({ item }: { item: ProductRequestItem }) => {
     const thumb = item.images?.[0];

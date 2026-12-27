@@ -32,13 +32,25 @@ import {
 } from '@/lib/api/productRequests';
 import { ProductListResponse, productsAPI } from '@/lib/api/products';
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
+import { useSellerUploadGate } from '@/hooks/useSellerUploadGate';
+import ProfileCompletionModal from '@/components/modals/ProfileCompletionModal';
+import SubscriptionGateModal from '@/components/modals/SubscriptionGateModal';
 import { showToast } from '@/utils/toastUtils';
 import { getApiErrorMessage } from '@/utils/errorMessages';
 
 const SellerProductRequestDetail = () => {
   const params = useLocalSearchParams<{ id?: string }>();
   const requestId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { data: primaryProfile } = usePrimaryUserProfile();
+  const { data: primaryProfile, refetch: refetchPrimaryProfile } = usePrimaryUserProfile();
+  const {
+    checkUploadPermission,
+    showSubscriptionModal,
+    setShowSubscriptionModal,
+    showProfileModal,
+    setShowProfileModal,
+    isPendingApproval,
+    isVehicleRental,
+  } = useSellerUploadGate();
   const merchantId =
     (primaryProfile as any)?.data?.user?.id ||
     (primaryProfile as any)?.data?.user_id ||
@@ -49,6 +61,7 @@ const SellerProductRequestDetail = () => {
   const [item, setItem] = useState<ProductRequestItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasLoadedRef = React.useRef(false);
 
   // Reply with existing product state
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -60,11 +73,16 @@ const SellerProductRequestDetail = () => {
 
   const loadDetail = useCallback(
     async (showSpinner = false) => {
-      if (!requestId) return;
+      if (!requestId) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
       if (showSpinner) setIsLoading(true);
       try {
         const data = await productRequestsAPI.getRequestDetail(requestId);
         setItem(data);
+        hasLoadedRef.current = true;
       } catch (err) {
         showToast.error(getApiErrorMessage(err, 'products'));
       } finally {
@@ -77,17 +95,40 @@ const SellerProductRequestDetail = () => {
 
   useFocusEffect(
     useCallback(() => {
-      loadDetail(!item);
+      loadDetail(!hasLoadedRef.current);
     }, [loadDetail])
+  );
+
+  const handleGuardedUpload = useCallback(
+    (isCarCategory: boolean) => {
+      if (!item) return;
+      if (!checkUploadPermission()) return;
+      router.push({
+        pathname: (isCarCategory
+          ? sellerRoutes.uploadProducts
+          : sellerRoutes.uploadSpareParts) as any,
+        params: { productRequestId: item.id },
+      });
+    },
+    [item, checkUploadPermission]
   );
 
   const openExistingProductPicker = async () => {
     setIsPickerOpen(true);
-    if (!merchantId) {
+    setIsLoadingProducts(true);
+    let resolvedMerchantId = merchantId;
+    if (!resolvedMerchantId) {
+      try {
+        const fresh = await refetchPrimaryProfile();
+        const d: any = fresh?.data;
+        resolvedMerchantId = d?.data?.user?.id || d?.data?.user_id || d?.user?.id || d?.data?.id || '';
+      } catch (_) {}
+    }
+    if (!resolvedMerchantId) {
       setMyProducts([]);
+      setIsLoadingProducts(false);
       return;
     }
-    setIsLoadingProducts(true);
     try {
       const res = await productsAPI.getProducts(
         null,
@@ -95,7 +136,7 @@ const SellerProductRequestDetail = () => {
         undefined,
         0,
         50,
-        merchantId
+        resolvedMerchantId
       );
       const raw = res?.data;
       const list: ProductListResponse[] = Array.isArray(raw)
@@ -105,7 +146,7 @@ const SellerProductRequestDetail = () => {
         : [];
       const ownOnly = list.filter((p: any) => {
         const ownerId = p?.merchant?.id || p?.merchant_id;
-        return !ownerId || String(ownerId) === String(merchantId);
+        return !ownerId || String(ownerId) === String(resolvedMerchantId);
       });
       setMyProducts(ownOnly);
     } catch (err) {
@@ -344,12 +385,7 @@ const SellerProductRequestDetail = () => {
                     const isCarCategory = (item.category?.name || '')
                       .toLowerCase()
                       .includes('car');
-                    router.push({
-                      pathname: (isCarCategory
-                        ? sellerRoutes.uploadProducts
-                        : sellerRoutes.uploadSpareParts) as any,
-                      params: { productRequestId: item.id },
-                    });
+                    handleGuardedUpload(isCarCategory);
                   }}
                   activeOpacity={0.82}
                   className="bg-red-50 border border-red-200 rounded-xl py-3.5 px-4 flex-row items-center justify-center"
@@ -485,12 +521,7 @@ const SellerProductRequestDetail = () => {
                       const isCarCategory = (item.category?.name || '')
                         .toLowerCase()
                         .includes('car');
-                      router.push({
-                        pathname: (isCarCategory
-                          ? sellerRoutes.uploadProducts
-                          : sellerRoutes.uploadSpareParts) as any,
-                        params: { productRequestId: item.id },
-                      });
+                      handleGuardedUpload(isCarCategory);
                     }}
                     activeOpacity={0.85}
                     className="bg-[#D30309] px-6 py-3.5 rounded-xl flex-row items-center"
@@ -508,6 +539,19 @@ const SellerProductRequestDetail = () => {
           )}
         </SafeAreaView>
       </Modal>
+
+      <ProfileCompletionModal
+        isVisible={showProfileModal}
+        roleName={isVehicleRental ? 'vehicle_rental' : 'merchant'}
+        onComplete={() => setShowProfileModal(false)}
+        onClose={() => setShowProfileModal(false)}
+        isPending={isPendingApproval}
+      />
+
+      <SubscriptionGateModal
+        isVisible={showSubscriptionModal}
+        onClose={() => setShowSubscriptionModal(false)}
+      />
     </SafeAreaView>
   );
 };

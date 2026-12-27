@@ -134,8 +134,22 @@ const UploadSparePart = () => {
   }>();
 
   const isEditMode = editMode === 'true' || isEditing === 'true';
-  const parsedProductData = productData ? JSON.parse(productData) : null;
-  const parsedFormData = formData ? JSON.parse(formData) : null;
+  const parsedProductData = React.useMemo(() => {
+    if (!productData) return null;
+    try {
+      return JSON.parse(productData);
+    } catch {
+      return null;
+    }
+  }, [productData]);
+  const parsedFormData = React.useMemo(() => {
+    if (!formData) return null;
+    try {
+      return JSON.parse(formData);
+    } catch {
+      return null;
+    }
+  }, [formData]);
 
   // Use formData if available (coming back from image upload), otherwise use productData
   const dataSource = parsedFormData?.data || parsedProductData;

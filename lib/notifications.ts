@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
@@ -41,15 +41,18 @@ export const setupNotificationListeners = (
   try {
     const Notifications = require('expo-notifications');
 
-    // Basic configuration
+    // Basic configuration: suppress OS heads-up banner in foreground because
+    // GlobalNotificationBanner already renders in-app banners (prevents duplicate alerts).
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
+      handleNotification: async () => {
+        const isForeground = AppState.currentState === 'active';
+        return {
+          shouldShowBanner: !isForeground,
+          shouldShowList: true,
+          shouldPlaySound: !isForeground,
+          shouldSetBadge: true,
+        };
+      },
     });
 
     const subscription = Notifications.addNotificationResponseReceivedListener((response: any) => {

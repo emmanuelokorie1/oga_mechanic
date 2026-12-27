@@ -5,6 +5,23 @@ import { secureStorage } from '@/utils/secureStorage';
 import { routes } from '@/constants/routes';
 import { userAPI } from '@/lib/api/user';
 import { getRoleHomeRoute, normalizeRoleName } from '@/utils/authUtils';
+import { ENV_CONFIG } from '@/config/env';
+import { resetAllSessionStores } from '@/stores/resetSessionStores';
+
+function decodeJwtPayload(token: string): { exp?: number } | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    // Normalize Base64URL (- and _) to standard Base64 (+ and /) with proper padding
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4 !== 0) {
+      base64 += '=';
+    }
+    return JSON.parse(atob(base64));
+  } catch {
+    return null;
+  }
+}
 
 interface UserData {
   access_token: string;
@@ -51,70 +68,75 @@ export const useAuth = () => {
     try {
       setIsLoading(true);
 
-      // Check if this is the first time opening the app
-      const hasSeenWelcome = await AsyncStorage.getItem('has_seen_welcome');
+      // Batch all startup storage reads in parallel (eliminates sequential cold-start waterfall)
+      const [storagePairs, secureAccessToken, secureRefreshToken] = await Promise.all([
+        AsyncStorage.multiGet([
+          'has_seen_welcome',
+          'is_logged_in',
+          'auth_token',
+          'refresh_token',
+          'user_data',
+          'current_active_role',
+        ]),
+        secureStorage.getSecureItem('auth_token'),
+        secureStorage.getSecureItem('refresh_token'),
+      ]);
+
+      const storageMap = Object.fromEntries(storagePairs);
+      const hasSeenWelcome = storageMap['has_seen_welcome'];
 
       // If first time user, show welcome screen
       if (!hasSeenWelcome) {
         setIsAuthenticated(false);
         setUserData(null);
         setNavigationTarget(routes?.welcome as any);
-        setShouldNavigate(true);
         return;
       }
 
-      // Check if user is logged in
-      const isLoggedIn = await AsyncStorage.getItem('is_logged_in');
-      const accessToken = (await secureStorage.getSecureItem('auth_token')) || (await AsyncStorage.getItem('auth_token'));
-      const storedUserData = await AsyncStorage.getItem('user_data');
+      const isLoggedIn = storageMap['is_logged_in'];
+      let currentAccessToken = secureAccessToken || storageMap['auth_token'];
+      let currentRefreshToken = secureRefreshToken || storageMap['refresh_token'] || '';
+      const storedUserData = storageMap['user_data'];
 
-      if (isLoggedIn === 'true' && accessToken && storedUserData) {
-        // Bug 14 fix: Check JWT expiry before trusting the stored token.
-        // A stored token that has expired would pass the above check but cause
-        // 401 errors on every subsequent API call.
-        const isTokenExpired = (() => {
-          try {
-            const [, payload] = accessToken.split('.');
-            const decoded = JSON.parse(atob(payload));
-            // exp is in seconds; Date.now() is in milliseconds
-            return decoded.exp * 1000 < Date.now();
-          } catch {
-            // If decoding fails, treat token as expired to be safe
-            return true;
-          }
-        })();
+      if (isLoggedIn === 'true' && currentAccessToken && storedUserData) {
+        const decoded = decodeJwtPayload(currentAccessToken);
+        const isTokenExpired = !decoded?.exp || decoded.exp * 1000 < Date.now();
 
         if (isTokenExpired) {
           // Attempt a token refresh before giving up
-          const refreshed = await refreshToken();
-          if (!refreshed) {
-            // Refresh failed — send user to login
+          const refreshResult = await refreshToken();
+          if (refreshResult === 'auth_failed') {
             setIsAuthenticated(false);
             setUserData(null);
             setNavigationTarget(routes?.signIn as any || '/sign-in');
-            setShouldNavigate(true);
             return;
           }
+          if (typeof refreshResult === 'string') {
+            currentAccessToken = refreshResult;
+            currentRefreshToken = (await secureStorage.getSecureItem('refresh_token')) || currentRefreshToken;
+          }
+          // If 'network_error', keep the user signed in offline with cached data
         }
 
-        const userData: UserData = JSON.parse(storedUserData);
-        setUserData(userData);
+        const parsedUserData: UserData = JSON.parse(storedUserData);
+        setUserData(parsedUserData);
         setIsAuthenticated(true);
 
-        // Sync tokens to Zustand store so WebSockets and all subscribers immediately receive active token
+        const storedActiveRole = storageMap['current_active_role'];
+        const initialRole = storedActiveRole
+          ? normalizeRoleName(storedActiveRole)
+          : normalizeRoleName(parsedUserData.role);
+
+        // Sync fresh tokens + activeRole to Zustand store immediately
         try {
-          const storedRefreshToken = (await secureStorage.getSecureItem('refresh_token')) || (await AsyncStorage.getItem('refresh_token')) || '';
           const { useUserStore } = await import('@/stores/userStore');
-          useUserStore.getState().setTokens(accessToken, storedRefreshToken);
-          useUserStore.getState().setUser(userData as any);
+          useUserStore.getState().setTokens(currentAccessToken, currentRefreshToken);
+          useUserStore.getState().setUser(parsedUserData as any);
+          useUserStore.getState().setActiveRole(initialRole);
         } catch (_) {}
-        
-        // Resolve role immediately from local cache or userData for instant cold start
-        const storedActiveRole = await AsyncStorage.getItem('current_active_role');
-        const initialRole = storedActiveRole ? normalizeRoleName(storedActiveRole) : normalizeRoleName(userData.role);
+
         const targetRoute = getRoleHomeRoute(initialRole);
         setNavigationTarget(targetRoute as any);
-        setShouldNavigate(true);
 
         // Refresh active role from server in the background (non-blocking)
         userAPI.getUserRoles().then(async (rolesResponse) => {
@@ -122,14 +144,17 @@ export const useAuth = () => {
           if (activeRole) {
             const resolvedRole = normalizeRoleName(activeRole);
             await AsyncStorage.setItem('current_active_role', resolvedRole);
+            const { useUserStore } = await import('@/stores/userStore');
+            useUserStore.getState().setActiveRole(resolvedRole);
           }
         }).catch((err) => {
-          console.warn('⚠️ [useAuth] Background role sync warning:', err?.message || err);
+          if (__DEV__) {
+            console.warn('⚠️ [useAuth] Background role sync warning:', err?.message || err);
+          }
         });
       } else {
         setIsAuthenticated(false);
         setUserData(null);
-        // Set navigation target for login/register flow
         setNavigationTarget(routes?.signIn as any || '/sign-in');
         setShouldNavigate(false);
       }
@@ -146,7 +171,9 @@ export const useAuth = () => {
   const logout = async () => {
     try {
       // Get refresh token for API logout
-      const storedRefreshToken = await AsyncStorage.getItem('refresh_token');
+      const storedRefreshToken =
+        (await secureStorage.getSecureItem('refresh_token')) ||
+        (await AsyncStorage.getItem('refresh_token'));
       
       if (storedRefreshToken) {
         try {
@@ -157,9 +184,8 @@ export const useAuth = () => {
         }
       }
       
-      // Bug 1 & 15 fix: Do NOT call getUserRoles() after logout — the token is
-      // about to be cleared, so the call may use an invalidated token. Persisting
-      // role data also leaks information to any future session on the same device.
+      resetAllSessionStores();
+
       try {
         await secureStorage.clearAllData();
       } catch (_) {}
@@ -174,7 +200,7 @@ export const useAuth = () => {
         'refresh_token',
         'user_data',
         'is_logged_in',
-        'user_roles_data',   // Bug 15: remove stale role data instead of writing it
+        'user_roles_data',
         'current_active_role',
         'switched_account',
       ]);
@@ -194,34 +220,62 @@ export const useAuth = () => {
     }
   };
 
-  const refreshToken = async () => {
+  const refreshToken = async (): Promise<string | 'network_error' | 'auth_failed'> => {
     try {
-      const refreshToken = await AsyncStorage.getItem('refresh_token');
-      if (!refreshToken) {
-        throw new Error('No refresh token available');
+      const storedRefresh =
+        (await secureStorage.getSecureItem('refresh_token')) ||
+        (await AsyncStorage.getItem('refresh_token'));
+      if (!storedRefresh) {
+        return 'auth_failed';
       }
 
-      const { BASE_URL } = await import('@/lib/endpoints'); // Accessing endpoints
-      const response = await fetch(`${BASE_URL}/auth/refresh/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh: refreshToken }),
-      });
+      const { BASE_URL } = await import('@/lib/endpoints');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-      const data = await response.json();
-      if (data.access) {
-        await AsyncStorage.setItem('auth_token', data.access);
+      let response: Response;
+      try {
+        response = await fetch(`${BASE_URL}/auth/refresh/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Api-Key': ENV_CONFIG.API_KEY,
+          },
+          body: JSON.stringify({ refresh: storedRefresh }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        await logout();
+        return 'auth_failed';
+      }
+
+      if (!response.ok) {
+        return 'network_error';
+      }
+
+      const json = await response.json();
+      const payload = json?.data || json || {};
+      const newAccess: string | undefined = payload.access || payload.access_token;
+      const newRefresh: string = payload.refresh || payload.refresh_token || storedRefresh;
+
+      if (newAccess) {
+        await secureStorage.setSecureItem('auth_token', newAccess);
+        await secureStorage.setSecureItem('refresh_token', newRefresh);
+        await AsyncStorage.multiRemove(['auth_token', 'refresh_token']).catch(() => {});
         try {
-          await secureStorage.setSecureItem('auth_token', data.access);
           const { useUserStore } = await import('@/stores/userStore');
-          useUserStore.getState().setTokens(data.access, refreshToken);
+          useUserStore.getState().setTokens(newAccess, newRefresh);
         } catch (_) {}
-        return true;
+        return newAccess;
       }
-      return false;
+      return 'auth_failed';
     } catch (error) {
-      await logout();
-      return false;
+      // Offline / network timeout — do NOT wipe session or log user out
+      return 'network_error';
     }
   };
 

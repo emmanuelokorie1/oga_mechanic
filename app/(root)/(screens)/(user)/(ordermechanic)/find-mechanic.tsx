@@ -325,7 +325,9 @@ const FindMechanic = () => {
       service_longitude: formState.serviceLongitude ? parseFloat(formState.serviceLongitude.toFixed(7)) : undefined,
       schedule: formState.isScheduled,
       ...(formState.isScheduled && {
-        preferred_date: finalDate?.toISOString().split('T')[0],
+        preferred_date: finalDate
+          ? `${finalDate.getFullYear()}-${String(finalDate.getMonth() + 1).padStart(2, '0')}-${String(finalDate.getDate()).padStart(2, '0')}`
+          : undefined,
         preferred_time_slot: finalTimeSlot,
       }),
     };

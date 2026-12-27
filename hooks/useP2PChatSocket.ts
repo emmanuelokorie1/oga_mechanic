@@ -13,6 +13,8 @@ import { playMechanicNotificationSound } from '@/utils/sound';
  */
 export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
   const [messages, setMessages] = useState<any[]>([]);
+  const messagesRef = useRef<any[]>([]);
+  messagesRef.current = messages;
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   
@@ -487,12 +489,14 @@ export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
   );
 
   const handleWebSocketConnect = useCallback(() => {
-    console.log('🟢 [P2P Chat WS onConnect] Connected to room:', roomId);
+    if (__DEV__) {
+      console.log('🟢 [P2P Chat WS onConnect] Connected to room:', roomId);
+    }
     // Sync any messages missed while disconnected
     fetchHistory(true);
 
     // Send read receipt over WebSocket for existing unread incoming messages once socket connects
-    const incomingIds = messages
+    const incomingIds = messagesRef.current
       .filter((m) => !m.isSent && !m.is_read && !m.read && m.id && !String(m.id).startsWith('local-') && !String(m.id).startsWith('ws-') && !String(m.id).startsWith('temp-'))
       .map((m) => String(m.id));
 
@@ -501,7 +505,7 @@ export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
         baseSendMessageRef.current('read_messages', { message_ids: incomingIds });
       } catch (_) {}
     }
-  }, [roomId, messages, fetchHistory]);
+  }, [roomId, fetchHistory]);
 
   const { isConnected, sendMessage: baseSendMessage, reconnect } = useWebSocket({
     urlPath,
@@ -574,6 +578,19 @@ export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
     [roomId, baseSendMessage, isConnected, queryClient]
   );
 
+  const retryMessage = useCallback(
+    (failedId: string | number) => {
+      const target = messagesRef.current.find((m) => String(m.id) === String(failedId));
+      if (!target) return;
+      const contentToRetry = target.text || target.content || '';
+      const msgType = target.message_type || target.messageType || 'text';
+      if (!contentToRetry) return;
+      setMessages((prev) => prev.filter((m) => String(m.id) !== String(failedId)));
+      sendMessage(contentToRetry, msgType);
+    },
+    [sendMessage]
+  );
+
   const sendTypingStatus = useCallback(
     (isTypingStatus: boolean) => {
       baseSendMessage('typing', { is_typing: isTypingStatus });
@@ -587,6 +604,7 @@ export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
     isLoadingHistory,
     isConnected,
     sendMessage,
+    retryMessage,
     sendTypingStatus,
     markMessagesAsRead,
     refreshHistory: () => fetchHistory(false),
