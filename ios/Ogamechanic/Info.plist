@@ -79,6 +79,8 @@
 	<string>Allow Oga Mechanic to access your location to find nearby mechanics and track active repair dispatches.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Allow Oga Mechanic to use the microphone for voice calls with mechanics and support.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Allow Oga Mechanic to access motion activity to improve mechanic dispatch tracking and identity verification stability.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Oga Mechanic to access your photo library to upload vehicle, spare part, and profile images.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
