@@ -80,7 +80,8 @@
       ],
       "expo-audio",
       "expo-asset",
-      "expo-secure-store"
+      "expo-secure-store",
+      "@didit-protocol/sdk-react-native"
     ],
     "experiments": {
       "typedRoutes": true
