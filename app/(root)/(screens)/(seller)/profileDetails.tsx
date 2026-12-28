@@ -16,6 +16,7 @@ import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { ChevronLeftIcon, PencilIcon } from "react-native-heroicons/solid";
 import { sellerRoutes } from "@/constants/routes";
+import { formatPhoneNumber, formatDisplayPhoneNumber } from "@/utils/phoneUtils";
 import {
   UserIcon,
   EnvelopeIcon,
@@ -100,7 +101,7 @@ const ProfileEditModal = ({
         return {
           first_name: userObj?.first_name || "",
           last_name: userObj?.last_name || "",
-          phone_number: userObj?.phone_number || "",
+          phone_number: formatDisplayPhoneNumber(userObj?.phone_number || ""),
           profile_picture: merchantProfile?.selfie || merchantProfile?.profile_picture || (userObj as any)?.profileImage || "",
         };
       case "business":
@@ -453,7 +454,7 @@ const SellerProfileDetails = () => {
           await updateProfileMutation.mutateAsync({
             first_name: values.first_name || userObj?.first_name,
             last_name: values.last_name || userObj?.last_name,
-            phone_number: values.phone_number || userObj?.phone_number,
+            phone_number: formatPhoneNumber(values.phone_number || userObj?.phone_number || ""),
           });
         } catch (e) {
           console.log("Could not update root user info separately.");
@@ -599,7 +600,7 @@ const SellerProfileDetails = () => {
               />
               <ProfileRow label="First Name" value={userObj?.first_name || ""} />
               <ProfileRow label="Last Name" value={userObj?.last_name || ""} />
-              <ProfileRow label="Phone Number" value={userObj?.phone_number || ""} />
+              <ProfileRow label="Phone Number" value={formatDisplayPhoneNumber(userObj?.phone_number || "")} />
             </View>
 
             {/* Business/Fleet Details */}

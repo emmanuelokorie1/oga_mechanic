@@ -35,6 +35,10 @@ import { routes, sellerRoutes } from "@/constants/routes";
 import { registerPushNotificationsAndSyncDevice } from "@/services/notificationService";
 import { useUserStore } from "@/stores/userStore";
 import { installNavigationDoubleTapGuard } from "@/utils/navigationGuard";
+import { initSentry, wrapWithSentry } from "@/lib/sentry";
+
+// Initialize Sentry crash, trace & log monitoring before rendering
+initSentry();
 
 // Prevent accidental double-taps from pushing the same screen twice anywhere in the app
 installNavigationDoubleTapGuard();
@@ -175,10 +179,18 @@ function AppContent() {
 
       const handleGenericNotification = (data: any) => {
         if (!isAuthenticatedRef.current) return;
-        const type = data?.type || data?.notification_type;
+        const rawType = String(data?.type || data?.notification_type || '').toLowerCase();
+        const relatedType = String(data?.related_object_type || data?.object_type || '').toLowerCase();
         const requestId = data?.request_id || data?.related_object_id || data?.related_id;
 
-        if (type === 'product_request_new' && isValidRouteId(requestId)) {
+        // 1. Chat / support notifications
+        if (rawType.includes('chat') || rawType.includes('message') || data?.room_id || data?.roomId) {
+          handleChatNotification(data);
+          return;
+        }
+
+        // 2. Product Request (Reverse Marketplace) notifications
+        if (rawType === 'product_request_new' && isValidRouteId(requestId)) {
           router.push({
             pathname: sellerRoutes.productRequestDetail as any,
             params: { id: String(requestId) },
@@ -186,7 +198,7 @@ function AppContent() {
           return;
         }
 
-        if (type === 'product_request_reply' && isValidRouteId(requestId)) {
+        if (rawType === 'product_request_reply' && isValidRouteId(requestId)) {
           router.push({
             pathname: routes.productRequestDetail as any,
             params: { id: String(requestId) },
@@ -194,11 +206,71 @@ function AppContent() {
           return;
         }
 
-        const relatedId = data?.related_object_id || data?.related_id || data?.id;
-        if (isValidRouteId(relatedId)) {
+        // 3. Repair request / extra fault / problem resolution / mechanic job notifications
+        const repairOrderId =
+          data?.repair_request_id ||
+          data?.repair_id ||
+          data?.order_id ||
+          data?.related_object_id ||
+          data?.related_id ||
+          data?.id;
+
+        const titleBodyText = `${data?.title || ''} ${data?.body || ''} ${data?.message || ''}`.toLowerCase();
+
+        const isRepairNotification =
+          rawType.includes('repair') ||
+          rawType.includes('resolution') ||
+          rawType.includes('fault') ||
+          rawType.includes('addon') ||
+          rawType.includes('mechanic') ||
+          rawType.includes('dispatch') ||
+          rawType.includes('arrival') ||
+          rawType.includes('otp') ||
+          rawType.includes('job') ||
+          relatedType.includes('repair') ||
+          relatedType.includes('resolution') ||
+          titleBodyText.includes('repair') ||
+          titleBodyText.includes('fault') ||
+          titleBodyText.includes('add-on') ||
+          titleBodyText.includes('addon') ||
+          titleBodyText.includes('extra work') ||
+          titleBodyText.includes('resolution') ||
+          titleBodyText.includes('mechanic') ||
+          titleBodyText.includes('approval') ||
+          Boolean(data?.repair_request_id || data?.repair_id);
+
+        if (isRepairNotification && isValidRouteId(repairOrderId)) {
+          // Force fresh data so the new fault approval card appears immediately
+          queryClient.invalidateQueries({ queryKey: ['repair-request'] });
+          queryClient.invalidateQueries({ queryKey: ['repair-request', String(repairOrderId)] });
+          queryClient.invalidateQueries({ queryKey: ['problem-resolutions', String(repairOrderId)] });
+
+          const activeRole = String(
+            useUserStore.getState().activeRole ||
+            useUserStore.getState().user?.active_role ||
+            ''
+          ).toLowerCase();
+
+          if (activeRole === 'mechanic') {
+            router.push({
+              pathname: '/(root)/(screens)/(mechanic)/order-details' as any,
+              params: { orderId: String(repairOrderId) },
+            });
+          } else {
+            router.push({
+              pathname: routes.trackMechanicOrder as any,
+              params: { orderId: String(repairOrderId) },
+            });
+          }
+          return;
+        }
+
+        // 4. Explicit notification record ID only (never pass related_object_id as notification ID)
+        const notificationRecordId = data?.notification_id;
+        if (isValidRouteId(notificationRecordId)) {
           router.push({
             pathname: routes.notificationDetail as any,
-            params: { id: String(relatedId) },
+            params: { id: String(notificationRecordId) },
           });
         } else {
           router.push(routes.notifications as any);
@@ -288,7 +360,7 @@ const queryClient = new QueryClient({
   },
 });
 
-export default function RootLayout() {
+function RootLayout() {
   const [loaded, error] = useFonts({
     "Nunito-Bold": require("../assets/fonts/nunito/Nunito-Bold.ttf"),
     "Nunito-ExtraBold": require("../assets/fonts/nunito/Nunito-ExtraBold.ttf"),
@@ -325,3 +397,5 @@ export default function RootLayout() {
     </RootErrorBoundary>
   );
 }
+
+export default wrapWithSentry(RootLayout);

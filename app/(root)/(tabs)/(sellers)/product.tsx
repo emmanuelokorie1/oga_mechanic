@@ -143,10 +143,10 @@ const Product = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 
@@ -173,10 +173,10 @@ const Product = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId && isSeller,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 
@@ -202,10 +202,10 @@ const Product = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId && isSeller,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 
@@ -232,10 +232,10 @@ const Product = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId && isVehicleRental,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 

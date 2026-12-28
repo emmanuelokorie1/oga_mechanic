@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import ContactSelectionModal from '@/components/modals/ContactSelectionModal';
+import { formatWhatsAppNumber, OGA_MECHANIC_ADMIN_PHONE, resolvePhoneWithAdminFallback } from '@/utils/phoneUtils';
 import CustomButton from '@/components/CustomButton';
 import { routes } from '@/constants/routes';
 import LoadingSpinner from '@/components/LoadingSpinner';
@@ -864,17 +865,17 @@ const TrackMechanicOrder = () => {
     setIsContactModalVisible(true);
   };
 
-  const OGA_MECHANIC_PHONE = '+2348000000000';
+  const OGA_MECHANIC_PHONE = OGA_MECHANIC_ADMIN_PHONE;
 
   const performVoiceCall = () => {
-    Linking.openURL(`tel:${order.mechanic_phone || OGA_MECHANIC_PHONE}`).catch(() => {
+    const dialNumber = resolvePhoneWithAdminFallback(order.mechanic_phone);
+    Linking.openURL(`tel:${dialNumber}`).catch(() => {
       showError('Error', 'Unable to initiate phone call');
     });
   };
 
   const performWhatsAppCall = () => {
-    const phoneToUse = order.mechanic_phone || OGA_MECHANIC_PHONE;
-    const cleanedNumber = phoneToUse.replace(/\D/g, '');
+    const cleanedNumber = formatWhatsAppNumber(resolvePhoneWithAdminFallback(order.mechanic_phone));
     const message = `Hi, I have an active repair request (ID: ${orderId}).`;
     const whatsappUrl = `https://wa.me/${cleanedNumber}?text=${encodeURIComponent(message)}`;
     Linking.canOpenURL(whatsappUrl).then((supported) => {
@@ -1330,10 +1331,10 @@ const TrackMechanicOrder = () => {
               paddingHorizontal: 10,
               paddingVertical: 8,
               shadowColor: '#000',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.12,
-              shadowRadius: 12,
-              elevation: 8,
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.05,
+              shadowRadius: 5,
+              elevation: 2,
               borderWidth: 1,
               borderColor: 'rgba(0, 0, 0, 0.06)',
             }}
@@ -1415,10 +1416,10 @@ const TrackMechanicOrder = () => {
               paddingHorizontal: 16,
               paddingVertical: 12,
               shadowColor: '#000',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.12,
-              shadowRadius: 12,
-              elevation: 8,
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.05,
+              shadowRadius: 5,
+              elevation: 2,
               borderWidth: 1,
               borderColor: 'rgba(0, 0, 0, 0.06)',
             }}
@@ -1501,7 +1502,7 @@ const TrackMechanicOrder = () => {
         onClose={() => setIsContactModalVisible(false)}
         onVoiceCall={performVoiceCall}
         onWhatsAppCall={performWhatsAppCall}
-        phoneNumber={order.mechanic_phone || OGA_MECHANIC_PHONE}
+        phoneNumber={resolvePhoneWithAdminFallback(order.mechanic_phone)}
         storeName={order.mechanic_name || 'Oga Mechanic Specialist'}
       />
 

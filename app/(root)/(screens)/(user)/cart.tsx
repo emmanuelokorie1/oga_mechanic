@@ -26,6 +26,8 @@ import { getApiErrorMessage } from "@/utils/errorMessages";
 import { showToast } from "@/utils/toastUtils";
 import AndroidNavBarSpacer from "@/components/AndroidNavBarSpacer";
 import { useDebouncedQuantityUpdate } from "@/hooks/useDebouncedQuantityUpdate";
+import { usePreventLeaveWhileSubmitting } from "@/hooks/usePreventLeaveWhileSubmitting";
+import SubmittingOverlay from "@/components/SubmittingOverlay";
 
 const { width: screenWidth } = Dimensions.get("window");
 
@@ -56,6 +58,11 @@ const Cart = () => {
 
   const removeFromCartMutation = useRemoveFromCart();
   const checkoutMutation = useCheckout();
+
+  usePreventLeaveWhileSubmitting(checkoutMutation.isPending, {
+    title: "Processing Checkout",
+    message: "Please wait while we initialize your order.",
+  });
 
   // Debounced quantity update hook
   const {
@@ -595,6 +602,12 @@ const Cart = () => {
         onClose={() => setShowPaymentModal(false)}
         onSelectPayment={handlePaymentMethodSelect}
         totalAmount={calculateSubTotal()}
+      />
+
+      <SubmittingOverlay
+        visible={checkoutMutation.isPending}
+        title="Processing Checkout..."
+        subtitle="Please wait while we create your order"
       />
     </SafeAreaView>
   );

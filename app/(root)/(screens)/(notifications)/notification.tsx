@@ -18,6 +18,7 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedErrorCard from '@/components/AnimatedErrorCard';
 import { getApiErrorMessage } from '@/utils/errorMessages';
 import { routes, sellerRoutes } from '@/constants/routes';
+import { formatMessagePreview } from '@/utils/chatUtils';
 
 export interface Notification {
   id: string;
@@ -373,7 +374,7 @@ const Notification = () => {
                   )}
                 </View>
                 <Text className="text-sm font-NunitoMedium text-gray-600 mb-2 leading-5">
-                  {item.message}
+                  {formatMessagePreview(item.message)}
                 </Text>
                 <Text className="text-xs font-NunitoMedium text-gray-400">
                   {formatRelativeTime(item.time)}

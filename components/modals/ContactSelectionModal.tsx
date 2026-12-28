@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Modal, TouchableWithoutFeedback, StyleSheet, Platform } from 'react-native';
 import { PhoneIcon, XMarkIcon } from 'react-native-heroicons/outline';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, SlideInUp, SlideOutDown } from 'react-native-reanimated';
+import { formatDisplayPhoneNumber, resolvePhoneWithAdminFallback } from '@/utils/phoneUtils';
 
 interface ContactSelectionModalProps {
   visible: boolean;
@@ -98,7 +100,7 @@ const ContactSelectionModal: React.FC<ContactSelectionModalProps> = ({
                     style={styles.optionButton}
                   >
                     <View className="w-10 h-10 bg-white/20 rounded-full items-center justify-center mr-4">
-                      <Text style={{ fontSize: 20 }}>💬</Text> 
+                      <MaterialCommunityIcons name="whatsapp" size={22} color="#FFFFFF" />
                     </View>
                     <View className="flex-1">
                       <Text className="text-white font-NunitoBold text-lg">WhatsApp</Text>
@@ -114,7 +116,9 @@ const ContactSelectionModal: React.FC<ContactSelectionModalProps> = ({
               {/* Number Display */}
               <View className="mt-8 items-center py-4 bg-gray-50 rounded-2xl border border-gray-100">
                 <Text className="text-xs font-NunitoBold text-gray-400 uppercase tracking-widest mb-1">PHONE NUMBER</Text>
-                <Text className="text-lg font-NunitoExtraBold text-gray-800">{phoneNumber}</Text>
+                <Text className="text-lg font-NunitoExtraBold text-gray-800">
+                  {formatDisplayPhoneNumber(resolvePhoneWithAdminFallback(phoneNumber))}
+                </Text>
               </View>
 
               {/* Footer text */}

@@ -42,6 +42,7 @@ export const CustomerAddonRequestedModal: React.FC = () => {
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const lastSoundKeyRef = useRef<string | null>(null);
 
   // Pulse animation for alert badge
   useEffect(() => {
@@ -80,10 +81,14 @@ export const CustomerAddonRequestedModal: React.FC = () => {
         return;
       }
 
-      playGeneralNotificationSound();
-      try {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      } catch {}
+      const soundKey = `${customerData.repairId}:${customerData.resolution?.id || ''}`;
+      if (lastSoundKeyRef.current !== soundKey) {
+        lastSoundKeyRef.current = soundKey;
+        playGeneralNotificationSound();
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        } catch {}
+      }
 
       Animated.parallel([
         Animated.timing(fadeAnim, {
@@ -99,6 +104,7 @@ export const CustomerAddonRequestedModal: React.FC = () => {
         }),
       ]).start();
     } else {
+      lastSoundKeyRef.current = null;
       fadeAnim.setValue(0);
       scaleAnim.setValue(0.92);
       setIsSubmitting(null);

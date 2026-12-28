@@ -32,6 +32,8 @@ import {
 import CustomButton from '@/components/CustomButton'
 import CustomAlert from '@/components/CustomAlert'
 import { useCustomAlert } from '@/hooks/useCustomAlert'
+import { usePreventLeaveWhileSubmitting } from '@/hooks/usePreventLeaveWhileSubmitting'
+import SubmittingOverlay from '@/components/SubmittingOverlay'
 
 interface SectionCardProps {
   number: number | string;
@@ -80,6 +82,11 @@ const SectionCard = ({ number, badgeBg, title, subtitle, rightAction, children }
 const EditProduct = () => {
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  usePreventLeaveWhileSubmitting(isSubmitting, {
+    title: 'Updating Product',
+    message: 'Please wait while your changes are being saved.',
+  });
   const [successDrawerVisible, setSuccessDrawerVisible] = useState(false)
   const [updatedProductData, setUpdatedProductData] = useState<any>(null)
   const [biddingWindow, setBiddingWindow] = useState<any>(null)
@@ -531,6 +538,7 @@ const EditProduct = () => {
       } catch (err) {
         console.error('Bidding operation failed:', err);
         showInfo('Notice', 'Car updated, but failed to sync bidding configurations.');
+        return;
       }
 
       // Store updated product data and show success drawer
@@ -1118,6 +1126,11 @@ const EditProduct = () => {
           buttonText={alertConfig.buttonText}
         />
       )}
+      <SubmittingOverlay
+        visible={isSubmitting}
+        title="Updating Product..."
+        subtitle="Please don't leave this screen while saving your changes"
+      />
     </SafeAreaView>
   )
 }

@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
@@ -9,7 +9,11 @@ import {
   ExclamationCircleIcon,
   InformationCircleIcon,
   ClockIcon,
+  ChevronRightIcon,
 } from 'react-native-heroicons/outline';
+import { routes } from '@/constants/routes';
+import { formatMessagePreview, parseProductRefMessage, isValidImageUri } from '@/utils/chatUtils';
+import { formatCurrency } from '@/utils/useCurrencyFormatter';
 import { 
   useNotificationDetail, 
   useMarkNotificationAsRead 
@@ -213,9 +217,84 @@ const NotificationDetailScreen = () => {
 
           {/* Message Content */}
           <View className="px-5 py-5">
-            <Text className="text-base font-NunitoMedium text-gray-700 leading-6">
-              {notification.message}
-            </Text>
+            {(() => {
+              const rawMsg = notification.message || '';
+              const { productRef, cleanText } = parseProductRefMessage(rawMsg);
+              // Fallback parser when the backend truncated [[OGA_PRODUCT:{...} mid-string
+              let extracted = productRef;
+              if (!extracted && rawMsg.includes('[[OGA_PRODUCT:')) {
+                const idMatch = rawMsg.match(/"id"\s*:\s*"([^"]+)"/);
+                const nameMatch = rawMsg.match(/"n"\s*:\s*"([^"]+)"/);
+                const priceMatch = rawMsg.match(/"p"\s*:\s*"([^"]+)"/);
+                const imgMatch = rawMsg.match(/"img"\s*:\s*"([^"]+)"/);
+                const catMatch = rawMsg.match(/"c"\s*:\s*"([^"]+)"/);
+                if (idMatch?.[1] || nameMatch?.[1]) {
+                  extracted = {
+                    id: idMatch?.[1] || '',
+                    name: nameMatch?.[1] || 'Product',
+                    price: priceMatch?.[1] || undefined,
+                    image: imgMatch?.[1] || undefined,
+                    category: catMatch?.[1] || undefined,
+                  };
+                }
+              }
+
+              if (extracted) {
+                return (
+                  <View>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      disabled={!extracted.id}
+                      onPress={() => {
+                        if (!extracted?.id) return;
+                        router.push({
+                          pathname: routes.ProductDetail as any,
+                          params: { id: extracted.id },
+                        });
+                      }}
+                      className="flex-row items-center bg-gray-50 border border-gray-200 rounded-2xl p-3 mb-3"
+                    >
+                      {extracted.image && isValidImageUri(extracted.image) ? (
+                        <Image
+                          source={{ uri: extracted.image }}
+                          className="w-14 h-14 rounded-xl bg-gray-200 mr-3"
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View className="w-14 h-14 rounded-xl bg-red-50 items-center justify-center mr-3">
+                          <Text className="text-xl">🚗</Text>
+                        </View>
+                      )}
+                      <View className="flex-1 mr-2">
+                        <Text className="text-[10px] font-NunitoBold text-[#D30309] uppercase">
+                          {extracted.category || 'Product Inquiry'}
+                        </Text>
+                        <Text className="text-sm font-NunitoExtraBold text-gray-900 mt-0.5" numberOfLines={2}>
+                          {extracted.name}
+                        </Text>
+                        {extracted.price ? (
+                          <Text className="text-sm font-NunitoExtraBold text-emerald-700 mt-0.5">
+                            {formatCurrency(extracted.price)}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {extracted.id ? <ChevronRightIcon size={18} color="#64748B" /> : null}
+                    </TouchableOpacity>
+                    {cleanText ? (
+                      <Text className="text-base font-NunitoMedium text-gray-700 leading-6">
+                        {cleanText}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              }
+
+              return (
+                <Text className="text-base font-NunitoMedium text-gray-700 leading-6">
+                  {formatMessagePreview(rawMsg)}
+                </Text>
+              );
+            })()}
           </View>
 
           {/* Status Footer */}

@@ -20,7 +20,7 @@ export const TrackMilestoneStepper: React.FC<TrackMilestoneStepperProps> = ({
   statusSteps,
 }) => {
   return (
-    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-gray-100 shadow-xs">
+    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-gray-200/80">
       <View className="flex-row items-center justify-between mb-4">
         <Text className="text-sm font-NunitoExtraBold text-gray-900">
           Service Progress

@@ -42,13 +42,14 @@ export const CustomerRepairCompletedModal: React.FC = () => {
   const { data: detailRes } = useRepairRequestDetail(
     isVisible && orderId ? orderId : undefined
   );
-  const { data: vehicleMakes } = useVehicleMakes();
+  const { data: vehicleMakes } = useVehicleMakes(isVisible);
 
   const detail = detailRes?.data;
 
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const lastSoundOrderIdRef = useRef<string | null>(null);
 
   // Pulse animation for completed badge
   useEffect(() => {
@@ -87,10 +88,14 @@ export const CustomerRepairCompletedModal: React.FC = () => {
         return;
       }
 
-      playGeneralNotificationSound();
-      try {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } catch {}
+      const soundKey = orderId || 'visible';
+      if (lastSoundOrderIdRef.current !== soundKey) {
+        lastSoundOrderIdRef.current = soundKey;
+        playGeneralNotificationSound();
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } catch {}
+      }
 
       Animated.parallel([
         Animated.timing(fadeAnim, {
@@ -106,6 +111,7 @@ export const CustomerRepairCompletedModal: React.FC = () => {
         }),
       ]).start();
     } else {
+      lastSoundOrderIdRef.current = null;
       fadeAnim.setValue(0);
       scaleAnim.setValue(0.92);
     }

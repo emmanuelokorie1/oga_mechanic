@@ -89,7 +89,7 @@ export const CustomerProblemResolutionsCard: React.FC<CustomerProblemResolutions
   };
 
   return (
-    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-amber-200 shadow-md">
+    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-amber-200/90">
       {/* Header */}
       <View className="flex-row items-center justify-between pb-3.5 border-b border-gray-100 mb-4">
         <View className="flex-row items-center flex-1 pr-2">

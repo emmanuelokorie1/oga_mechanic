@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   Modal,
   ScrollView,
   TouchableOpacity,
@@ -57,6 +58,15 @@ export const AddProblemResolutionModal: React.FC<AddProblemResolutionModalProps>
       setError(null);
     }
   }, [visible]);
+
+  const formatAmountInput = (text: string): string => {
+    const cleaned = text.replace(/[^0-9.]/g, '');
+    if (!cleaned) return '';
+    const parts = cleaned.split('.');
+    if (parts.length > 2) return costString;
+    const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.length === 2 ? `${intPart}.${parts[1].slice(0, 2)}` : intPart;
+  };
 
   const handleApplySuggestion = (suggestion: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -198,19 +208,19 @@ export const AddProblemResolutionModal: React.FC<AddProblemResolutionModalProps>
               <Text className="text-xs font-NunitoBold text-gray-700 mb-1.5">
                 Additional Cost (₦) *
               </Text>
-              <View className="flex-row items-center bg-gray-50 border border-gray-200 rounded-xl px-4">
-                <Text className="font-NunitoExtraBold text-gray-500 text-sm mr-1">₦</Text>
-                <InputField
-                  placeholder="e.g. 25000"
+              <View className="flex-row items-center bg-gray-50 border border-gray-200 rounded-xl px-4 h-14">
+                <Text className="font-NunitoExtraBold text-gray-500 text-base mr-2">₦</Text>
+                <TextInput
+                  placeholder="e.g. 25,000"
+                  placeholderTextColor="#9CA3AF"
                   value={costString}
                   onChangeText={(text) => {
-                    setCostString(text);
+                    setCostString(formatAmountInput(text));
                     if (error) setError(null);
                   }}
                   keyboardType="numeric"
-                  inputStyle="text-base font-NunitoBold text-gray-900"
-                  containerStyle1="flex-1"
-                  noMargin
+                  className="flex-1 text-base font-NunitoBold text-gray-900"
+                  editable={!isLoading}
                 />
               </View>
             </View>

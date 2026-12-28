@@ -1,7 +1,9 @@
 
 import { View, Text, TouchableOpacity, Platform, Animated, Image, ActivityIndicator } from "react-native";
 import type { SvgProps } from "react-native-svg";
-import { type FC, useRef, memo } from "react";
+import { type FC, useRef, memo, useState, useEffect } from "react";
+import ProductImageFallback from "@/components/ProductImageFallback";
+import CachedImage from "@/components/CachedImage";
 import Rating from "../Rating";
 import { NairaCurrency } from "@/utils/useCurrencyFormatter";
 // import { icons } from "@/constants";
@@ -50,6 +52,22 @@ const Card1 = memo(({
 }: Props) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const heartAnim = useRef(new Animated.Value(1)).current;
+  const [imageError, setImageError] = useState(false);
+
+  const imageUri = typeof Images === 'string'
+    ? Images
+    : (Images && typeof Images === 'object' && 'uri' in Images ? Images.uri : undefined);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [imageUri]);
+
+  const hasValidImage =
+    !imageError &&
+    Boolean(Images) &&
+    (typeof Images === 'function' ||
+      typeof Images === 'number' ||
+      (typeof imageUri === 'string' && imageUri.trim().length > 0 && !imageUri.includes('undefined') && !imageUri.includes('null')));
 
   // Favorite API hook
   const toggleFavoriteMutation = useToggleFavorite();
@@ -153,23 +171,23 @@ const Card1 = memo(({
         <View className="relative">
           <View className="w-full h-[160px] bg-gray-100 rounded-t-2xl justify-center items-center overflow-hidden">
             {isLoading ? (
-              <View className="w-full h-full bg-gray-300 animate-pulse items-center justify-center">
-                <CameraIcon size={48} color="#9CA3AF" />
+              <View className="w-full h-full bg-gray-200 animate-pulse items-center justify-center">
+                <ProductImageFallback />
               </View>
-            ) : Images ? (
+            ) : hasValidImage ? (
               typeof Images === "function" ? (
                 <Images className="w-full h-full object-cover" />
               ) : (
-                <Image
+                <CachedImage
                   source={typeof Images === "string" ? { uri: Images } : Images}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full"
+                  contentFit="cover"
+                  recyclingKey={productId ? String(productId) : imageUri}
+                  onError={() => setImageError(true)}
                 />
               )
             ) : (
-              <View className="w-full h-full items-center justify-center">
-                <CameraIcon size={48} color="#9CA3AF" />
-                <Text className="text-gray-400 text-xs mt-2 font-NunitoMedium">No Image</Text>
-              </View>
+              <ProductImageFallback />
             )}
           </View>
 

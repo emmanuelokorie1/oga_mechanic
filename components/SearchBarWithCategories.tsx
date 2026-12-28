@@ -8,6 +8,9 @@ import {
   Modal,
   ActivityIndicator,
   Animated,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from "react-native";
 import { useRef, useState, useCallback, useEffect, useMemo } from "react";
 import {
@@ -47,6 +50,24 @@ interface SearchBarWithCategoriesProps {
 // ─────────────────────────────────────────────
 // Chip helpers
 // ─────────────────────────────────────────────
+const MAX_FILTER_PRICE = 100000000; // ₦100,000,000
+
+const PRICE_PRESETS = [
+  { label: 'Under ₦50k', min: '', max: '50000' },
+  { label: '₦50k – ₦500k', min: '50000', max: '500000' },
+  { label: '₦500k – ₦5M', min: '500000', max: '5000000' },
+  { label: '₦5M – ₦20M', min: '5000000', max: '20000000' },
+  { label: '₦20M+', min: '20000000', max: '' },
+];
+
+const formatPriceInput = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString();
+};
+
+const stripPriceFormatting = (text: string): string => text.replace(/\D/g, '');
+
 const ACTIVE_COLOR = "#D30309";
 const ACTIVE_TEXT = "#fff";
 const IDLE_BG = "#F3F4F6";
@@ -241,9 +262,15 @@ const SearchBarWithCategories = ({
     setShowFilterModal(true);
   };
 
+  const minNum = localMin ? parseInt(stripPriceFormatting(localMin), 10) : null;
+  const maxNum = localMax ? parseInt(stripPriceFormatting(localMax), 10) : null;
+  const isPriceRangeInvalid =
+    minNum !== null && maxNum !== null && !isNaN(minNum) && !isNaN(maxNum) && minNum > maxNum;
+
   const handleApplyFilter = () => {
-    onPriceChange?.("min", localMin);
-    onPriceChange?.("max", localMax);
+    if (isPriceRangeInvalid) return;
+    onPriceChange?.("min", stripPriceFormatting(localMin));
+    onPriceChange?.("max", stripPriceFormatting(localMax));
     setShowFilterModal(false);
     onApplySearch?.();
   };
@@ -468,8 +495,8 @@ const SearchBarWithCategories = ({
                 marginRight: 4,
               }}
             >
-              Price: {minPrice ? `₦${minPrice}` : "any"} –{" "}
-              {maxPrice ? `₦${maxPrice}` : "any"}
+              Price: {minPrice ? `₦${formatPriceInput(minPrice)}` : "any"} –{" "}
+              {maxPrice ? `₦${formatPriceInput(maxPrice)}` : "any"}
             </Text>
             <XMarkIcon size={13} color="#DC2626" />
           </TouchableOpacity>
@@ -480,161 +507,247 @@ const SearchBarWithCategories = ({
       <Modal
         visible={showFilterModal}
         transparent
+        statusBarTranslucent
         animationType="slide"
         onRequestClose={() => setShowFilterModal(false)}
       >
-        <TouchableOpacity
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }}
-          activeOpacity={1}
-          onPress={() => setShowFilterModal(false)}
-        />
-        <View
-          style={{
-            backgroundColor: "#fff",
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            padding: 24,
-            paddingBottom: 40,
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-          }}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={{ flex: 1, justifyContent: "flex-end" }}
         >
-          {/* Handle */}
+          <TouchableOpacity
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }}
+            activeOpacity={1}
+            onPress={() => setShowFilterModal(false)}
+          />
           <View
             style={{
-              width: 40,
-              height: 4,
-              backgroundColor: "#E5E7EB",
-              borderRadius: 2,
-              alignSelf: "center",
-              marginBottom: 20,
-            }}
-          />
-
-          <Text
-            style={{
-              fontSize: 18,
-              fontFamily: "Nunito-ExtraBold",
-              color: "#111827",
-              marginBottom: 10,
+              backgroundColor: "#fff",
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: 24,
+              paddingBottom: Platform.OS === "ios" ? 36 : 24,
             }}
           >
-            Filter by Price
-          </Text>
-
-          {/* Visual Slider */}
-          <View style={{ marginBottom: 15 }}>
-            <PriceRangeSlider
-              min={0}
-              max={1000000}
-              initialMin={parseInt(localMin) || 0}
-              initialMax={parseInt(localMax) || 1000000}
-              onValueChange={(low, high) => {
-                setLocalMin(low.toString());
-                setLocalMax(high.toString());
+            {/* Handle */}
+            <View
+              style={{
+                width: 40,
+                height: 4,
+                backgroundColor: "#E5E7EB",
+                borderRadius: 2,
+                alignSelf: "center",
+                marginBottom: 16,
               }}
             />
-          </View>
 
-          <View style={{ flexDirection: "row", gap: 12, marginBottom: 24 }}>
-            <View style={{ flex: 1 }}>
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 14,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontFamily: "Nunito-ExtraBold",
+                  color: "#111827",
+                }}
+              >
+                Filter by Price
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowFilterModal(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: "#F3F4F6",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <XMarkIcon size={16} color="#4B5563" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Quick Price Presets */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {PRICE_PRESETS.map((preset) => {
+                const isSelected =
+                  stripPriceFormatting(localMin) === preset.min &&
+                  stripPriceFormatting(localMax) === preset.max;
+                return (
+                  <TouchableOpacity
+                    key={preset.label}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setLocalMin(preset.min);
+                      setLocalMax(preset.max);
+                    }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 20,
+                      borderWidth: 1,
+                      borderColor: isSelected ? ACTIVE_COLOR : "#E5E7EB",
+                      backgroundColor: isSelected ? "#FEF2F2" : "#F9FAFB",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: isSelected ? "Nunito-Bold" : "Nunito-SemiBold",
+                        color: isSelected ? ACTIVE_COLOR : "#374151",
+                      }}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {/* Visual Slider */}
+            <View style={{ marginBottom: 14 }}>
+              <PriceRangeSlider
+                min={0}
+                max={MAX_FILTER_PRICE}
+                initialMin={parseInt(stripPriceFormatting(localMin), 10) || 0}
+                initialMax={parseInt(stripPriceFormatting(localMax), 10) || MAX_FILTER_PRICE}
+                onValueChange={(low, high) => {
+                  const roundedLow = Math.round(low / 50000) * 50000;
+                  const roundedHigh = Math.min(MAX_FILTER_PRICE, Math.round(high / 50000) * 50000);
+                  setLocalMin(roundedLow > 0 ? roundedLow.toString() : "");
+                  setLocalMax(roundedHigh < MAX_FILTER_PRICE ? roundedHigh.toString() : MAX_FILTER_PRICE.toString());
+                }}
+              />
+              <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 2 }}>
+                <Text style={{ fontSize: 11, color: "#9CA3AF", fontFamily: "Nunito-Medium" }}>₦0</Text>
+                <Text style={{ fontSize: 11, color: "#9CA3AF", fontFamily: "Nunito-Medium" }}>₦100M</Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 12, marginBottom: isPriceRangeInvalid ? 8 : 20 }}>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#6B7280",
+                    fontFamily: "Nunito-SemiBold",
+                    marginBottom: 6,
+                  }}
+                >
+                  Min Price (₦)
+                </Text>
+                <TextInput
+                  value={formatPriceInput(localMin)}
+                  onChangeText={(text) => setLocalMin(stripPriceFormatting(text))}
+                  placeholder="e.g. 5,000"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: isPriceRangeInvalid ? "#EF4444" : "#E5E7EB",
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    fontSize: 15,
+                    color: "#111827",
+                    backgroundColor: "#F9FAFB",
+                  }}
+                />
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#6B7280",
+                    fontFamily: "Nunito-SemiBold",
+                    marginBottom: 6,
+                  }}
+                >
+                  Max Price (₦)
+                </Text>
+                <TextInput
+                  value={formatPriceInput(localMax)}
+                  onChangeText={(text) => setLocalMax(stripPriceFormatting(text))}
+                  placeholder="e.g. 50,000,000"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: isPriceRangeInvalid ? "#EF4444" : "#E5E7EB",
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    fontSize: 15,
+                    color: "#111827",
+                    backgroundColor: "#F9FAFB",
+                  }}
+                />
+              </View>
+            </View>
+
+            {isPriceRangeInvalid && (
               <Text
                 style={{
                   fontSize: 12,
-                  color: "#6B7280",
+                  color: "#DC2626",
                   fontFamily: "Nunito-SemiBold",
-                  marginBottom: 6,
+                  marginBottom: 14,
                 }}
               >
-                Min Price (₦)
+                Max price must be greater than min price
               </Text>
-              <TextInput
-                value={localMin}
-                onChangeText={setLocalMin}
-                placeholder="e.g. 5000"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
+            )}
+
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <TouchableOpacity
+                onPress={handleResetFilter}
+                activeOpacity={0.8}
                 style={{
+                  flex: 1,
+                  paddingVertical: 14,
+                  borderRadius: 14,
                   borderWidth: 1,
                   borderColor: "#E5E7EB",
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  fontSize: 15,
-                  color: "#111827",
-                  backgroundColor: "#F9FAFB",
-                }}
-              />
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: "#6B7280",
-                  fontFamily: "Nunito-SemiBold",
-                  marginBottom: 6,
+                  alignItems: "center",
                 }}
               >
-                Max Price (₦)
-              </Text>
-              <TextInput
-                value={localMax}
-                onChangeText={setLocalMax}
-                placeholder="e.g. 500000"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
+                <Text style={{ fontFamily: "Nunito-Bold", color: "#374151" }}>
+                  Reset
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleApplyFilter}
+                disabled={isPriceRangeInvalid}
+                activeOpacity={0.8}
                 style={{
-                  borderWidth: 1,
-                  borderColor: "#E5E7EB",
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  fontSize: 15,
-                  color: "#111827",
-                  backgroundColor: "#F9FAFB",
+                  flex: 1,
+                  paddingVertical: 14,
+                  borderRadius: 14,
+                  backgroundColor: isPriceRangeInvalid ? "#FCA5A5" : ACTIVE_COLOR,
+                  alignItems: "center",
                 }}
-              />
+              >
+                <Text style={{ fontFamily: "Nunito-Bold", color: "#fff" }}>
+                  Apply
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
-
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            <TouchableOpacity
-              onPress={handleResetFilter}
-              activeOpacity={0.8}
-              style={{
-                flex: 1,
-                paddingVertical: 14,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: "#E5E7EB",
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ fontFamily: "Nunito-Bold", color: "#374151" }}>
-                Reset
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleApplyFilter}
-              activeOpacity={0.8}
-              style={{
-                flex: 1,
-                paddingVertical: 14,
-                borderRadius: 14,
-                backgroundColor: ACTIVE_COLOR,
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ fontFamily: "Nunito-Bold", color: "#fff" }}>
-                Apply
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       {/* ── Model filter bottom-sheet modal ── */}
       <Modal

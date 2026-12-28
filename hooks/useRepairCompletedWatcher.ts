@@ -23,7 +23,16 @@ export const useRepairCompletedWatcher = () => {
     isCustomerRole,
     { refetchInterval: false }
   );
-  const { data: vehicleMakes } = useVehicleMakes();
+
+  const rawRequests = Array.isArray(userRequestsRes?.data)
+    ? userRequestsRes.data
+    : (userRequestsRes?.data?.results || userRequestsRes?.results || []);
+  const hasCompletedRepair =
+    isCustomerRole &&
+    Array.isArray(rawRequests) &&
+    rawRequests.some((r: any) => (r?.status || '').toLowerCase() === 'completed');
+
+  const { data: vehicleMakes } = useVehicleMakes(hasCompletedRepair);
 
   useEffect(() => {
     if (!isCustomerRole || !userRequestsRes) return;

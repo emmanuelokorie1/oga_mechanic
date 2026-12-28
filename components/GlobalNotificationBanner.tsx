@@ -441,7 +441,7 @@ const GlobalNotificationBanner = () => {
     },
     initialPageParam: 0,
     staleTime: 5 * 60 * 1000,
-    enabled: Boolean(accessToken),
+    enabled: Boolean(accessToken) && isHistoryModalVisible,
     retry: (failureCount, error: any) => {
       if (error?.response?.status === 401) return false;
       return failureCount < 2;

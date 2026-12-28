@@ -393,9 +393,8 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
   if (isFallbackShowing) {
     // ── Mechanic variant: Spare Parts + Buy a Car ─────────────────────────────
     if (fallbackVariant === 'mechanic') {
-      const cardWidth = (screenWidth - 40 - 8) / 2;
       return (
-        <View className="flex-row gap-2 mb-1 mt-1">
+        <View style={{ flexDirection: 'row', gap: 8, width: '100%', marginTop: 4, marginBottom: 4 }}>
 
           {/* Buy Spare Parts */}
           <TouchableOpacity
@@ -404,8 +403,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
               pathname: mechanicRoutes.shop as any,
               params: { categoryId: '24', category: 'Spare Part' },
             })}
-            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-[#1E293B]"
-            style={{ width: cardWidth }}
+            className="flex-1 h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-[#1E293B]"
           >
             <MaterialCommunityIcons
               name="car-cog"
@@ -434,8 +432,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
               pathname: mechanicRoutes.shop as any,
               params: { categoryId: '23', category: 'Car' },
             })}
-            className="h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-primary-500"
-            style={{ width: cardWidth }}
+            className="flex-1 h-[140px] rounded-[18px] p-3 overflow-hidden justify-between bg-primary-500"
           >
             <MaterialCommunityIcons
               name="car"
@@ -463,15 +460,14 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
 
     // ── Seller variant: Upload Spare Parts & Upload Cars ─────────────────────────────
     if (fallbackVariant === 'seller') {
-      const cardWidth = (screenWidth - 40 - 8) / 2;
       return (
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 4, marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', gap: 8, width: '100%', marginBottom: 4, marginTop: 4 }}>
           {/* Upload Spare Parts */}
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadSpareParts') : router.push(sellerRoutes.uploadSpareParts as any)}
             style={{
-              width: cardWidth,
+              flex: 1,
               height: 140,
               borderRadius: 18,
               padding: 12,
@@ -536,7 +532,7 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
             activeOpacity={0.88}
             onPress={() => onSellerAction ? onSellerAction('uploadCars') : router.push(sellerRoutes.uploadProducts as any)}
             style={{
-              width: cardWidth,
+              flex: 1,
               height: 140,
               borderRadius: 18,
               padding: 12,

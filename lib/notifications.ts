@@ -64,7 +64,13 @@ export const setupNotificationListeners = (
         return;
       }
 
-      const data = response.notification.request.content.data;
+      const content = response.notification.request.content;
+      const rawData = (content?.data && typeof content.data === 'object') ? content.data : {};
+      const data = {
+        ...rawData,
+        title: rawData.title || content?.title || '',
+        body: rawData.body || content?.body || '',
+      };
       if (data?.type === 'new_order') {
         onNewOrder();
       } else if (data?.type === 'chat_message') {

@@ -17,6 +17,7 @@ import BackArrowBtn from '@/components/BackArrowBtn'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 import { LinearGradient } from 'expo-linear-gradient'
 import ContactSelectionModal from '@/components/modals/ContactSelectionModal'
+import { formatWhatsAppNumber, resolvePhoneWithAdminFallback, formatDisplayPhoneNumber } from '@/utils/phoneUtils'
 
 const { width: screenWidth } = Dimensions.get("window");
 
@@ -97,35 +98,28 @@ const MerchantProfile = () => {
   const isPending = followMutation.isPending || unfollowMutation.isPending;
   
   const handleCall = useCallback(() => {
-    if (!userData?.phone_number) {
-      showToast.error("Seller phone number not available");
-      return;
-    }
     setIsContactModalVisible(true);
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-  }, [userData?.phone_number]);
+  }, []);
 
   const performVoiceCall = useCallback(() => {
-    if (userData?.phone_number) {
-      Linking.openURL(`tel:${userData.phone_number}`);
-    }
+    const dialNumber = resolvePhoneWithAdminFallback(userData?.phone_number);
+    Linking.openURL(`tel:${dialNumber}`);
   }, [userData?.phone_number]);
 
   const performWhatsAppCall = useCallback(() => {
-    if (userData?.phone_number) {
-      const cleanedNumber = userData.phone_number.replace(/\D/g, '');
-      const whatsappUrl = `https://wa.me/${cleanedNumber}`;
-      
-      Linking.canOpenURL(whatsappUrl).then(supported => {
-        if (supported) {
-          Linking.openURL(whatsappUrl);
-        } else {
-          showToast.error("WhatsApp is not installed");
-        }
-      });
-    }
+    const cleanedNumber = formatWhatsAppNumber(resolvePhoneWithAdminFallback(userData?.phone_number));
+    const whatsappUrl = `https://wa.me/${cleanedNumber}`;
+    
+    Linking.canOpenURL(whatsappUrl).then(supported => {
+      if (supported) {
+        Linking.openURL(whatsappUrl);
+      } else {
+        showToast.error("WhatsApp is not installed");
+      }
+    });
   }, [userData?.phone_number]);
 
   const handleChat = useCallback(() => {
@@ -306,7 +300,7 @@ const MerchantProfile = () => {
                   {userData?.phone_number && (
                     <View className="flex-row items-center">
                       <PhoneIcon size={16} color="#6B7280" />
-                      <Text className="text-sm font-NunitoMedium text-gray-700 ml-3">{userData.phone_number}</Text>
+                      <Text className="text-sm font-NunitoMedium text-gray-700 ml-3">{formatDisplayPhoneNumber(userData.phone_number)}</Text>
                     </View>
                   )}
                   {userData?.email && (
@@ -438,7 +432,7 @@ const MerchantProfile = () => {
         onClose={() => setIsContactModalVisible(false)}
         onVoiceCall={performVoiceCall}
         onWhatsAppCall={performWhatsAppCall}
-        phoneNumber={userData?.phone_number ?? "N/A"}
+        phoneNumber={resolvePhoneWithAdminFallback(userData?.phone_number)}
         storeName={merchantData?.store_name ?? undefined}
       />
     </SafeAreaView>

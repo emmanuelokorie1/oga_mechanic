@@ -27,6 +27,8 @@ import {
   productRequestsAPI,
 } from '@/lib/api/productRequests';
 import { showToast } from '@/utils/toastUtils';
+import { usePreventLeaveWhileSubmitting } from '@/hooks/usePreventLeaveWhileSubmitting';
+import SubmittingOverlay from '@/components/SubmittingOverlay';
 import { getApiErrorMessage } from '@/utils/errorMessages';
 import { pickImageWithPermission } from '@/utils/imagePickerHelper';
 
@@ -63,6 +65,11 @@ const CreateProductRequest = () => {
   const [locationState, setLocationState] = useState('');
   const [imageUris, setImageUris] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { allowLeave } = usePreventLeaveWhileSubmitting(isSubmitting, {
+    title: 'Submitting Request',
+    message: 'Please wait while we post your product request.',
+  });
 
   const { data: vehicleMakes, loading: vehicleMakesLoading } = useVehicleMakes();
   const { vehicleMakeOptions, vehicleModelOptions, vehicleYearOptions } =
@@ -165,6 +172,7 @@ const CreateProductRequest = () => {
       });
 
       showToast.success('Request posted! Sellers have been notified.');
+      allowLeave();
       router.replace({
         pathname: routes.productRequestDetail as any,
         params: { id: created.id },
@@ -403,6 +411,11 @@ const CreateProductRequest = () => {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+      <SubmittingOverlay
+        visible={isSubmitting}
+        title="Posting Request..."
+        subtitle="Please wait while we upload your request and notify sellers"
+      />
     </SafeAreaView>
   );
 };

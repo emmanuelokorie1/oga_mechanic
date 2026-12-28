@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   Modal,
   ScrollView,
   TouchableOpacity,
@@ -45,10 +46,19 @@ const JobCompletionFormModal: React.FC<JobCompletionFormModalProps> = ({
   const numericEstimate = currentEstimatedCost ? parseFloat(String(currentEstimatedCost)) : 0;
   const numericMaxAllowed = maxAllowedCost ? parseFloat(String(maxAllowedCost)) : numericEstimate * 1.3;
 
+  const formatAmountInput = (text: string): string => {
+    const cleaned = text.replace(/[^0-9.]/g, '');
+    if (!cleaned) return '';
+    const parts = cleaned.split('.');
+    if (parts.length > 2) return actualCostString;
+    const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.length === 2 ? `${intPart}.${parts[1].slice(0, 2)}` : intPart;
+  };
+
   useEffect(() => {
     if (visible) {
-      if (currentEstimatedCost) {
-        setActualCostString(String(Math.round(numericEstimate)));
+      if (currentEstimatedCost && !isNaN(numericEstimate) && numericEstimate > 0) {
+        setActualCostString(Math.round(numericEstimate).toLocaleString());
       } else {
         setActualCostString('');
       }
@@ -140,19 +150,19 @@ const JobCompletionFormModal: React.FC<JobCompletionFormModalProps> = ({
                   <Text className="text-xs font-NunitoBold text-gray-800 mb-1.5">
                     Final Actual Repair Cost (₦) *
                   </Text>
-                  <View className="flex-row items-center bg-gray-50 border border-gray-200 rounded-xl px-4">
-                    <Text className="font-NunitoExtraBold text-gray-500 text-sm mr-1">₦</Text>
-                    <InputField
-                      placeholder="Enter final cost"
+                  <View className="flex-row items-center bg-gray-50 border border-gray-200 rounded-xl px-4 h-14">
+                    <Text className="font-NunitoExtraBold text-gray-500 text-base mr-2">₦</Text>
+                    <TextInput
+                      placeholder="e.g. 25,000"
+                      placeholderTextColor="#9CA3AF"
                       value={actualCostString}
                       onChangeText={(val) => {
-                        setActualCostString(val);
+                        setActualCostString(formatAmountInput(val));
                         if (error) setError(null);
                       }}
                       keyboardType="numeric"
-                      inputStyle="text-xl font-NunitoExtraBold text-gray-900"
-                      containerStyle1="flex-1"
-                      noMargin
+                      className="flex-1 text-xl font-NunitoExtraBold text-gray-900"
+                      editable={!isLoading}
                     />
                   </View>
                 </View>

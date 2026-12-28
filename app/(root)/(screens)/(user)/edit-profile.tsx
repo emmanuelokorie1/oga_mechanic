@@ -14,6 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import { ChevronLeftIcon } from "react-native-heroicons/solid";
 import { usePrimaryUserProfile } from "@/hooks/useUserProfile";
 import { userAPI } from "@/lib/api/user";
+import { formatPhoneNumber, formatDisplayPhoneNumber } from "@/utils/phoneUtils";
 import { showToast } from "@/utils/toastUtils";
 import { useQueryClient } from "@tanstack/react-query";
 import { userProfileKeys } from "@/hooks/useUserProfile";
@@ -65,7 +66,7 @@ const EditProfile = () => {
       setInitialValues({
         first_name: userData.first_name || "",
         last_name: userData.last_name || "",
-        phone_number: userData.phone_number || "",
+        phone_number: formatDisplayPhoneNumber(userData.phone_number || ""),
         email: userData.email || "",
         dob: userData.dob ? new Date(userData.dob) : null,
         gender: userData.gender || "",
@@ -93,7 +94,7 @@ const EditProfile = () => {
       const payload: any = {
         first_name: values.first_name,
         last_name: values.last_name,
-        phone_number: values.phone_number,
+        phone_number: formatPhoneNumber(values.phone_number),
         dob: values.dob,
         gender: values.gender,
         selfie: selfieFile,
@@ -195,7 +196,10 @@ const EditProfile = () => {
                    onPress={() => handleOpenImagePicker(setFieldValue)}
                    className="relative"
                 >
-                  <View className="w-24 h-24 bg-primary-50 rounded-full items-center justify-center border-4 border-white shadow-sm mb-3 overflow-hidden">
+                  <View
+                    className="w-24 h-24 bg-red-50 rounded-full items-center justify-center mb-3 overflow-hidden"
+                    style={{ borderWidth: 2.5, borderColor: '#FCA5A5' }}
+                  >
                     {values.selfie ? (
                         <Image
                           source={{ uri: values.selfie }}

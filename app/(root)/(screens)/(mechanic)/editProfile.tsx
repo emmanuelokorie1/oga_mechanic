@@ -16,7 +16,7 @@ import { useMechanicProfile, usePrimaryUserProfile, userProfileKeys } from "@/ho
 import { useSpecializations } from "@/hooks/useMechanic";
 import { useMemo } from "react";
 import { userAPI } from "@/lib/api/user";
-import { formatPhoneNumber } from "@/utils/phoneUtils";
+import { formatPhoneNumber, formatDisplayPhoneNumber } from "@/utils/phoneUtils";
 import { showToast } from "@/utils/toastUtils";
 import { useQueryClient } from "@tanstack/react-query";
 import { Formik } from "formik";
@@ -104,7 +104,7 @@ const EditMechanicProfile = () => {
       setInitialValues({
         first_name: userData?.first_name || mechanicProfileInfo?.user?.first_name || "",
         last_name: userData?.last_name || mechanicProfileInfo?.user?.last_name || "",
-        phone_number: userData?.phone_number || mechanicProfileInfo?.user?.phone_number || "",
+        phone_number: formatDisplayPhoneNumber(userData?.phone_number || mechanicProfileInfo?.user?.phone_number || ""),
         email: userData?.email || mechanicProfileInfo?.user?.email || "",
         bio: mechanicProfileInfo?.bio || "",
         location: mechanicProfileInfo?.location || "",
@@ -337,7 +337,10 @@ const EditMechanicProfile = () => {
                   onPress={() => handleOpenImagePicker("selfie", setFieldValue, "Profile Photo")}
                   className="relative"
                 >
-                  <View className="w-28 h-28 rounded-2xl items-center justify-center border-4 border-white shadow-lg mb-3 overflow-hidden">
+                  <View
+                    className="w-28 h-28 rounded-full items-center justify-center shadow-lg mb-3 overflow-hidden"
+                    style={{ borderWidth: 2.5, borderColor: '#FCA5A5' }}
+                  >
                     {values.selfie ? (
                       <Image
                         source={{ uri: values.selfie }}

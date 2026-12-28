@@ -16,6 +16,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router } from "expo-router";
+import { formatWhatsAppNumber, resolvePhoneWithAdminFallback } from "@/utils/phoneUtils";
 import { 
   ArrowLeftIcon,
   MapPinIcon, 
@@ -186,22 +187,15 @@ const CarRentalDetail = () => {
   );
 
   const performVoiceCall = useCallback(() => {
-    const phone = merchantData?.user?.phone_number || productData?.merchant_phone;
-    if (phone) {
-      Linking.openURL(`tel:${phone}`);
-    } else {
-      Alert.alert("Error", "Phone number not available");
-    }
+    const phone = resolvePhoneWithAdminFallback(merchantData?.user?.phone_number || productData?.merchant_phone);
+    Linking.openURL(`tel:${phone}`);
   }, [merchantData, productData]);
 
   const performWhatsAppCall = useCallback(() => {
-    const phone = merchantData?.user?.phone_number || productData?.merchant_phone;
-    if (!phone) {
-      Alert.alert("Error", "Phone number not available");
-      return;
-    }
+    const cleanedNumber = formatWhatsAppNumber(
+      resolvePhoneWithAdminFallback(merchantData?.user?.phone_number || productData?.merchant_phone)
+    );
 
-    const cleanedNumber = phone.replace(/\D/g, '');
     const message = `Hi, I'm interested in your ${productData.name} listed on Oga Mechanic. Is it available for rental?`;
     const whatsappUrl = `https://wa.me/${cleanedNumber}?text=${encodeURIComponent(message)}`;
     
@@ -742,7 +736,7 @@ const CarRentalDetail = () => {
       <ContactSelectionModal
         visible={isContactModalVisible}
         onClose={() => setIsContactModalVisible(false)}
-        phoneNumber={merchantData?.user?.phone_number || productData?.merchant_phone || "+234 000 000 0000"}
+        phoneNumber={resolvePhoneWithAdminFallback(merchantData?.user?.phone_number || productData?.merchant_phone)}
         onVoiceCall={performVoiceCall}
         onWhatsAppCall={performWhatsAppCall}
         storeName={merchantData?.user?.first_name ? `${merchantData.user.first_name} ${merchantData.user.last_name || ''}` : "Service Provider"}

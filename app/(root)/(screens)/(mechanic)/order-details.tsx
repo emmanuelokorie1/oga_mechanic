@@ -10,6 +10,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, router } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import ContactSelectionModal from '@/components/modals/ContactSelectionModal';
+import { formatWhatsAppNumber, resolvePhoneWithAdminFallback } from '@/utils/phoneUtils';
 import VINSearchModal from '@/components/modals/VINSearchModal';
 import VINCheckCard from '@/components/VINCheckCard';
 import LoadingSpinner from '@/components/LoadingSpinner';
@@ -252,17 +253,14 @@ const MechanicOrderDetails = () => {
   };
 
   const performVoiceCall = () => {
-    const phoneNumber = customer?.phone_number;
-    if (!phoneNumber) return;
+    const phoneNumber = resolvePhoneWithAdminFallback(customer?.phone_number);
     Linking.openURL(`tel:${phoneNumber}`).catch(() => {
       showError('Error', 'Unable to initiate phone call');
     });
   };
 
   const performWhatsAppCall = () => {
-    const phoneNumber = customer?.phone_number;
-    if (!phoneNumber) return;
-    const cleanedNumber = phoneNumber.replace(/\D/g, '');
+    const cleanedNumber = formatWhatsAppNumber(resolvePhoneWithAdminFallback(customer?.phone_number));
     const message = `Hi, I'm a mechanic from Oga Mechanic. I'm assigned to your active repair request. Please connect with me.`;
     const whatsappUrl = `https://wa.me/${cleanedNumber}?text=${encodeURIComponent(message)}`;
     Linking.canOpenURL(whatsappUrl).then(supported => {
@@ -1408,7 +1406,7 @@ const MechanicOrderDetails = () => {
         onClose={() => setIsContactModalVisible(false)}
         onVoiceCall={performVoiceCall}
         onWhatsAppCall={performWhatsAppCall}
-        phoneNumber={customer?.phone_number || 'N/A'}
+        phoneNumber={resolvePhoneWithAdminFallback(customer?.phone_number)}
         storeName={customer?.first_name ? `${customer.first_name} ${customer.last_name || ''}`.trim() : 'Customer'}
       />
 

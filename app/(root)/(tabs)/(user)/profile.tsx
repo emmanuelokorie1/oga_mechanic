@@ -30,6 +30,11 @@ import CustomAlert from "@/components/CustomAlert";
 import { useCustomAlert } from "@/hooks/useCustomAlert";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCentralizedLogout } from "@/hooks/useCentralizedLogout";
+import { useBiometricPreference } from "@/hooks/useBiometricPreference";
+import SupportSection from "@/components/SupportSection";
+import { formatDisplayPhoneNumber } from "@/utils/phoneUtils";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import { PrimaryUserProfileResponse } from "@/lib/api/user";
 import usePullToRefresh from "@/hooks/usePullToRefresh";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -39,8 +44,7 @@ import { useFavoriteProducts } from "@/hooks/useProducts";
 import AnimatedPageContainer from "@/components/AnimatedPageContainer";
 
 const Profile = () => {
-  const [isEnabledFaceId, setIsEnabledFaceId] = useState(false);
-  const [isEnabledEnablePass, setIsEnabledEnablePass] = useState(false);
+  const { isBiometricEnabled, isUpdatingBiometric, toggleBiometric } = useBiometricPreference();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showSwitchUserModal, setShowSwitchUserModal] = useState(false);
 
@@ -122,11 +126,19 @@ const Profile = () => {
       className="flex-row items-center justify-between py-4 border-b border-gray-50 last:border-0"
     >
       <View className="flex-row items-center gap-3">
-        {Icon && (
+        {title === "My Cars" ? (
+          <View className="w-10 h-10 rounded-full items-center justify-center" style={{ backgroundColor: '#0D9488' }}>
+            <MaterialCommunityIcons name="car" size={20} color="#FFFFFF" />
+          </View>
+        ) : title === "My Reviews" ? (
+          <View className="w-10 h-10 rounded-full items-center justify-center" style={{ backgroundColor: '#F59E0B' }}>
+            <MaterialCommunityIcons name="star" size={20} color="#FFFFFF" />
+          </View>
+        ) : Icon ? (
           <View className={`w-10 h-10 rounded-full items-center justify-center ${isDestructive ? 'bg-red-50' : 'bg-gray-50'}`}>
             {typeof Icon === 'function' ? Icon({ size: 20, color: isDestructive ? '#EF4444' : '#4B5563' }) : <Icon size={20} color={isDestructive ? '#EF4444' : '#4B5563'} />}
           </View>
-        )}
+        ) : null}
         <Text className={`text-base font-NunitoBold ${isDestructive ? 'text-red-500' : 'text-gray-900'}`}>
           {title}
         </Text>
@@ -157,7 +169,7 @@ const Profile = () => {
     : userInfo.name;
 
   const displayEmail = userData?.email || '';
-  const displayPhone = userData?.phone_number || userInfo.phone;
+  const displayPhone = formatDisplayPhoneNumber(userData?.phone_number || userInfo.phone || '');
   const isVerified = userData?.is_verified || false;
   const activeRole = userData?.current_role || 'primary_user';
 
@@ -168,7 +180,7 @@ const Profile = () => {
         className="flex-1"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: SCROLL_PADDING_BOTTOM,
+          paddingBottom: 100,
         }}
         refreshControl={<RefreshControl {...refreshControl} tintColor="#fff" />}
         bounces={false}
@@ -331,22 +343,10 @@ const Profile = () => {
                   rightElement={
                     <Switch
                       trackColor={{ false: "#E5E7EB", true: "#50BE4E" }}
-                      thumbColor={isEnabledFaceId ? "white" : "#F3F4F6"}
-                      onValueChange={setIsEnabledFaceId}
-                      value={isEnabledFaceId}
-                    />
-                  }
-                />
-                <MenuItem
-                  title="Enable password login"
-                  icon={icons.enablePass}
-                  showChevron={false}
-                  rightElement={
-                    <Switch
-                      trackColor={{ false: "#E5E7EB", true: "#50BE4E" }}
-                      thumbColor={isEnabledEnablePass ? "white" : "#F3F4F6"}
-                      onValueChange={setIsEnabledEnablePass}
-                      value={isEnabledEnablePass}
+                      thumbColor={isBiometricEnabled ? "white" : "#F3F4F6"}
+                      onValueChange={toggleBiometric}
+                      value={isBiometricEnabled}
+                      disabled={isUpdatingBiometric}
                     />
                   }
                 />
@@ -354,14 +354,7 @@ const Profile = () => {
             </View>
 
             {/* Support */}
-            <View>
-              <Text className="text-sm font-NunitoBold text-gray-500 uppercase my-3 ml-1">Support</Text>
-              <View className="bg-white rounded-3xl px-5 py-2 shadow-sm border border-gray-100/50">
-                {ProfileSopprt.options.map((item) => (
-                  <MenuItem key={item.id} title={item.name} icon={item.image} onPress={() => router.push(routes.supportSuggestions as any)} />
-                ))}
-              </View>
-            </View>
+            <SupportSection />
 
             {/* Logout */}
             <View className="pt-2">
@@ -382,8 +375,10 @@ const Profile = () => {
                 </Text>
               </TouchableOpacity>
 
-              <View className="items-center mt-6 mb-4">
-                <Text className="text-gray-400 text-xs font-NunitoMedium">Version 1.0.0 • Build 142</Text>
+              <View className="items-center mt-3 mb-0">
+                <Text className="text-gray-400 text-xs font-NunitoMedium">
+                  Version {Constants.expoConfig?.version || '1.0.1'}
+                </Text>
               </View>
             </View>
           </View>

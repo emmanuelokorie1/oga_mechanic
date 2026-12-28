@@ -257,7 +257,7 @@ const Home = () => {
         isInitialLoadRef.current = false;
         return;
       }
-      queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] });
+      queryClient.refetchQueries({ queryKey: ['user', 'repair-requests'], stale: true });
     }, [queryClient])
   );
 

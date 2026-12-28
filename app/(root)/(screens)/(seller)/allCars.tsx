@@ -7,6 +7,8 @@ import { icons } from '@/constants'
 import { router } from 'expo-router'
 import { LAYOUT } from '@/constants/units'
 import { sellerRoutes } from '@/constants/routes'
+import ProductImageFallback from '@/components/ProductImageFallback'
+import CachedImage from '@/components/CachedImage'
 import SearchBarWithCategories from '@/components/SearchBarWithCategories'
 import DeleteConfirmationModal from '@/components/modals/DeleteConfirmationModal'
 import { productsAPI } from '@/lib/api/products'
@@ -95,10 +97,10 @@ const AllCars = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId, // Only fetch when we have merchantId
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   });
 
@@ -286,14 +288,11 @@ const AllCars = () => {
           }}
         >
           {isAuction && <LiveIndicator />}
-          <View className="w-full h-[150px] bg-gray-100">
+          <View className="w-full h-[150px] bg-gray-100 overflow-hidden">
             {productImage ? (
-              <Image source={{ uri: productImage }} className="w-full h-full" resizeMode="cover" />
+              <CachedImage source={{ uri: productImage }} className="w-full h-full" contentFit="cover" recyclingKey={String(item.id)} />
             ) : (
-              <View className="w-full h-full items-center justify-center">
-                <icons.empty width={50} height={50} />
-                <Text className="text-gray-400 text-xs mt-1">No Image</Text>
-              </View>
+              <ProductImageFallback />
             )}
           </View>
           <View className="p-3">

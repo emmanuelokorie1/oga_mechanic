@@ -350,38 +350,38 @@ export const SellerProfileSettings = {
   ],
 };
 
+import { Details } from './data';
+
 export const ProfileSopprt = {
-  name: "SuPPORT",
+  name: "SUPPORT",
   options: [
     {
       id: 1,
-      name: "+234 70564733811",
+      type: "chat" as const,
+      name: "Chat Support",
       image: phone1,
-      route: "supportSuggestions",
+      route: "chat-specialist",
     },
     {
       id: 2,
-      name: "+234 70564733811",
+      type: "phone" as const,
+      name: Details.phoneDisplay,
       image: phone1,
-      route: "supportSuggestions",
+      route: `tel:${Details.phone}`,
     },
     {
       id: 3,
-      name: "@ogamechanic",
-      image: x,
-      route: "supportSuggestions",
+      type: "whatsapp" as const,
+      name: Details.phoneDisplay,
+      image: phone1,
+      route: `https://wa.me/${Details.whatsapp}`,
     },
     {
       id: 4,
-      name: "Oga mechanic",
-      image: linkedIn,
-      route: "supportSuggestions",
-    },
-    {
-      id: 5,
-      name: "help@ogamechanic.org",
+      type: "email" as const,
+      name: Details.email,
       image: email,
-      route: "supportSuggestions",
+      route: `mailto:${Details.email}`,
     },
   ],
 };

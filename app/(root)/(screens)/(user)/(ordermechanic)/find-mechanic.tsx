@@ -6,6 +6,8 @@ import BackArrowBtn from '@/components/BackArrowBtn';
 import { useCreateRepairRequest } from '@/hooks/useMechanic';
 import { useVehicleMakes } from '@/hooks/useVehicleMakes';
 import { useServiceTypes } from '@/hooks/useServiceTypes';
+import { usePreventLeaveWhileSubmitting } from '@/hooks/usePreventLeaveWhileSubmitting';
+import SubmittingOverlay from '@/components/SubmittingOverlay';
 import { getErrorMessage, getApiErrorMessage } from '@/utils/errorMessages';
 import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -48,6 +50,11 @@ const FindMechanic = () => {
   );
   const { serviceTypes, loading: serviceTypesLoading, error: serviceTypesError } = useServiceTypes();
   const { mutate: createRepairRequest, isPending, error } = useCreateRepairRequest();
+
+  usePreventLeaveWhileSubmitting(isPending, {
+    title: 'Booking Mechanic',
+    message: 'Please wait while your repair request is being submitted.',
+  });
 
   // Prefill vehicle details when launched from VIN Check ("Book a Mechanic to Inspect")
   const hasPrefilledBasicRef = useRef(false);
@@ -543,6 +550,12 @@ const FindMechanic = () => {
         estimatedCost={formState.successEstimatedCost}
         onTrackOrder={handleTrackOrder}
         onGoHome={handleGoHome}
+      />
+
+      <SubmittingOverlay
+        visible={isPending}
+        title="Submitting Request..."
+        subtitle="Please wait while we send your repair request"
       />
     </SafeAreaView>
   );

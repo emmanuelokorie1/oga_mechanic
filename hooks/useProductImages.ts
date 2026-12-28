@@ -114,11 +114,9 @@ export const useProductImages = ({ productId, merchantId }: UseProductImagesProp
     },
     onSuccess: async () => {
       await invalidateQueries();
-      Alert.alert('Success', 'Image deleted successfully');
     },
     onError: (error: any) => {
       console.error('❌ [useProductImages] deleteImage error:', error?.response?.data || error?.message || error);
-      Alert.alert('Error', error?.response?.data?.message || error?.message || 'Failed to delete image. Please try again.');
     },
   });
 
@@ -141,11 +139,9 @@ export const useProductImages = ({ productId, merchantId }: UseProductImagesProp
     },
     onSuccess: async () => {
       await invalidateQueries();
-      Alert.alert('Success', 'Image replaced successfully');
     },
     onError: (error: any) => {
       console.error('❌ [useProductImages] replaceImage error:', error?.response?.data || error?.message || error);
-      Alert.alert('Replace Error', error?.response?.data?.message || error?.message || 'Failed to replace image. Please try again.');
     },
   });
 

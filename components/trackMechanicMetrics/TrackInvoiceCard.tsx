@@ -18,7 +18,7 @@ export const TrackInvoiceCard: React.FC<TrackInvoiceCardProps> = ({
   onPay,
 }) => {
   return (
-    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-emerald-300 shadow-md">
+    <View className="mx-4 mt-4 bg-white rounded-3xl p-5 border border-emerald-200/90">
       {/* Header */}
       <View className="flex-row items-center justify-between pb-3.5 border-b border-gray-100 mb-3.5">
         <View className="flex-row items-center flex-1 pr-2">
@@ -78,7 +78,7 @@ export const TrackInvoiceCard: React.FC<TrackInvoiceCardProps> = ({
         title={orderAmount > 0 ? `Pay ₦${orderAmount.toLocaleString()} & Complete` : 'Verify Completion'}
         onPress={onPay}
         bgVariant="success"
-        className="py-3.5 shadow-sm"
+        className="py-3.5"
         disabled={isPending}
         loading={isPending}
       />

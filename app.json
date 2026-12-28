@@ -3,6 +3,13 @@
     "name": "Oga Mechanic",
     "slug": "oga_mechanic",
     "version": "1.0.1",
+    "runtimeVersion": "1.0.1",
+    "updates": {
+      "url": "https://u.expo.dev/875b371f-c923-4d57-b61e-2471327a1be4",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ogamechanic",
@@ -24,7 +31,10 @@
             }
           }
         },
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -64,7 +74,8 @@
         "expo-notifications",
         {
           "icon": "./assets/images/adaptive-icon.png",
-          "color": "#D30309"
+          "color": "#D30309",
+          "mode": "production"
         }
       ],
       [
@@ -82,7 +93,16 @@
       "expo-audio",
       "expo-asset",
       "expo-secure-store",
-      "@didit-protocol/sdk-react-native"
+      "@didit-protocol/sdk-react-native",
+      "expo-image",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "project": "oga-mechanic-mobile",
+          "organization": "oga-mechanic-global"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

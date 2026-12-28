@@ -136,12 +136,19 @@ const AddressInput: React.FC<AddressInputProps> = ({
 
   // Autocomplete fetch - ONLY runs when user is actively typing
   useEffect(() => {
-    // If selecting, user didn't type, or already picked a value, do not query autocomplete
-    if (isSelectingRef.current || !isUserTypingRef.current || hasSelectedRef.current || !searchQuery.trim()) {
-      if (!searchQuery.trim() || hasSelectedRef.current) {
+    const trimmedQuery = searchQuery.trim()
+    // If selecting, user didn't type, already picked a value, or query too short (< 2 chars), do not query
+    if (
+      isSelectingRef.current ||
+      !isUserTypingRef.current ||
+      hasSelectedRef.current ||
+      trimmedQuery.length < 2
+    ) {
+      if (trimmedQuery.length < 2 || hasSelectedRef.current) {
         setSuggestions([])
         setShowSuggestions(false)
         setFetchError(null)
+        setIsLoadingSuggestions(false)
         if (abortControllerRef.current) {
           abortControllerRef.current.abort()
         }
@@ -156,7 +163,9 @@ const AddressInput: React.FC<AddressInputProps> = ({
     debounceTimeoutRef.current = setTimeout(async () => {
       const googleApiKey =
         ENV_CONFIG.GOOGLE_MAPS_AUTOCOMPLETE_API_KEY || ENV_CONFIG.GOOGLE_MAPS_API_KEY
-      if (!googleApiKey && !ENV_CONFIG.MAPBOX_ACCESS_TOKEN) {
+      const mapboxToken = ENV_CONFIG.MAPBOX_ACCESS_TOKEN
+
+      if (!googleApiKey && !mapboxToken) {
         setFetchError('Location autocomplete service not configured.')
         setSuggestions([])
         return
@@ -172,102 +181,127 @@ const AddressInput: React.FC<AddressInputProps> = ({
       setIsLoadingSuggestions(true)
       setFetchError(null)
 
+      const fetchMapboxSuggestions = async () => {
+        const encodedQuery = encodeURIComponent(trimmedQuery)
+        const searchParams: any = {
+          access_token: mapboxToken,
+          autocomplete: 'true',
+          country: 'ng',
+          limit: '6',
+          language: 'en',
+          types: 'address,place,poi',
+        }
+
+        if (userCoords) {
+          searchParams.proximity = `${userCoords.longitude},${userCoords.latitude}`
+        }
+
+        const params = new URLSearchParams(searchParams)
+        const response = await fetch(
+          `${ENV_CONFIG.MAPBOX_PLACES_ENDPOINT}/${encodedQuery}.json?${params.toString()}`,
+          { signal: controller.signal }
+        )
+
+        if (!response.ok) {
+          throw new Error(`Mapbox request failed with status ${response.status}`)
+        }
+
+        const data = await response.json()
+        return (
+          data?.features?.map((feature: any) => ({
+            id: feature.id,
+            name: feature.text || feature.place_name || trimmedQuery,
+            address: feature.place_name || '',
+            latitude: feature.center?.[1],
+            longitude: feature.center?.[0],
+            placeId: feature.id,
+            context: feature.context,
+          })) ?? []
+        )
+      }
+
       try {
+        let mappedSuggestions: any[] | null = null
+        let googleErrorMsg: string | null = null
+
         if (googleApiKey) {
-          const searchParams: any = {
-            input: searchQuery.trim(),
-            key: googleApiKey,
-            components: 'country:ng',
-            language: 'en',
-          }
+          try {
+            const searchParams: any = {
+              input: trimmedQuery,
+              key: googleApiKey,
+              components: 'country:ng',
+              language: 'en',
+            }
 
-          if (userCoords) {
-            searchParams.location = `${userCoords.latitude},${userCoords.longitude}`
-            searchParams.radius = '50000'
-          }
+            if (userCoords) {
+              searchParams.location = `${userCoords.latitude},${userCoords.longitude}`
+              searchParams.radius = '50000'
+            }
 
-          const params = new URLSearchParams(searchParams)
-          const response = await fetch(
-            `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params.toString()}`,
-            { signal: controller.signal }
-          )
+            const params = new URLSearchParams(searchParams)
+            const response = await fetch(
+              `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params.toString()}`,
+              { signal: controller.signal }
+            )
 
-          if (!response.ok) {
-            throw new Error(`Google Places request failed with status ${response.status}`)
-          }
+            if (!response.ok) {
+              throw new Error(`Google Places request failed with status ${response.status}`)
+            }
 
-          const data = await response.json()
-
-          // Only apply if user hasn't selected an item in the interim
-          if (!hasSelectedRef.current && isUserTypingRef.current) {
+            const data = await response.json()
             if (data.status === 'OK' || data.status === 'ZERO_RESULTS') {
-              const mappedSuggestions = (data.predictions || []).map((pred: any) => ({
+              mappedSuggestions = (data.predictions || []).map((pred: any) => ({
                 id: pred.place_id,
                 placeId: pred.place_id,
                 name: pred.structured_formatting?.main_text || pred.description,
                 address: pred.description || '',
                 secondaryText: pred.structured_formatting?.secondary_text || '',
               }))
-              setSuggestions(mappedSuggestions)
-              setShowSuggestions(mappedSuggestions.length > 0)
             } else {
-              if (data.error_message) {
-                setFetchError(data.error_message)
-              }
-              setSuggestions([])
+              googleErrorMsg = data.error_message || `Places status: ${data.status}`
             }
+          } catch (googleErr: any) {
+            if (controller.signal.aborted || googleErr?.name === 'AbortError' || /abort|cancel/i.test(googleErr?.message || '')) {
+              return
+            }
+            googleErrorMsg = googleErr?.message || 'Google Places failed'
           }
-        } else {
-          // Mapbox fallback
-          const encodedQuery = encodeURIComponent(searchQuery.trim())
-          const searchParams: any = {
-            access_token: ENV_CONFIG.MAPBOX_ACCESS_TOKEN,
-            autocomplete: 'true',
-            country: 'ng',
-            limit: '6',
-            language: 'en',
-            types: 'address,place,poi'
-          }
+        }
 
-          if (userCoords) {
-            searchParams.proximity = `${userCoords.longitude},${userCoords.latitude}`
-          }
+        // Silent fallback to Mapbox if Google Places wasn't configured or failed
+        if (mappedSuggestions === null && mapboxToken) {
+          mappedSuggestions = await fetchMapboxSuggestions()
+        }
 
-          const params = new URLSearchParams(searchParams)
-          const response = await fetch(
-            `${ENV_CONFIG.MAPBOX_PLACES_ENDPOINT}/${encodedQuery}.json?${params.toString()}`,
-            { signal: controller.signal }
-          )
+        if (controller.signal.aborted) return
 
-          if (!response.ok) {
-            throw new Error(`Mapbox request failed with status ${response.status}`)
-          }
-
-          const data = await response.json()
-          if (!hasSelectedRef.current && isUserTypingRef.current) {
-            const mappedSuggestions =
-              data?.features?.map((feature: any) => ({
-                id: feature.id,
-                name: feature.text || feature.place_name || searchQuery.trim(),
-                address: feature.place_name || '',
-                latitude: feature.center?.[1],
-                longitude: feature.center?.[0],
-                placeId: feature.id,
-                context: feature.context
-              })) ?? []
-
+        // Only apply if user hasn't selected an item in the interim
+        if (!hasSelectedRef.current && isUserTypingRef.current) {
+          if (mappedSuggestions !== null) {
+            setFetchError(null)
             setSuggestions(mappedSuggestions)
             setShowSuggestions(mappedSuggestions.length > 0)
+          } else if (googleErrorMsg) {
+            setFetchError(googleErrorMsg)
+            setSuggestions([])
           }
         }
       } catch (err: any) {
-        if (err.name === 'AbortError') return
+        if (
+          controller.signal.aborted ||
+          err?.name === 'AbortError' ||
+          /abort|cancel/i.test(err?.message || '')
+        ) {
+          return
+        }
         setFetchError(err.message || 'Unable to fetch location suggestions.')
         setSuggestions([])
       } finally {
-        setIsLoadingSuggestions(false)
+        if (!controller.signal.aborted) {
+          setIsLoadingSuggestions(false)
+        }
       }
-    }, 320)
+    }, 350)
 
     return () => {
       if (debounceTimeoutRef.current) {

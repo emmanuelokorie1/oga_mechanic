@@ -44,8 +44,12 @@ const FormikInput = forwardRef<TextInput, FormikInputProps>(({ name, type, secur
   }
 
   // Check if field should be formatted with thousand separators
+  // Applies to money/amount/mileage/stock fields, never years/phones/NIN/account numbers
   const shouldFormatNumber = (fieldName: string) => {
-    return fieldName === 'mileage' || fieldName === 'price'
+    if (!fieldName) return false
+    const lower = fieldName.toLowerCase()
+    if (lower === 'mileage' || lower === 'stock' || lower === 'quantity') return true
+    return /(price|amount|cost|budget|deposit|fee|rate|bid)/.test(lower)
   }
 
   // Enhanced blur handler to ensure proper state management

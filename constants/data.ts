@@ -1,3 +1,10 @@
+export const Details = {
+    phone: "+2347067556753",
+    phoneDisplay: "+234 706 755 6753",
+    whatsapp: "2347067556753",
+    email: "admin@ogamechanic.org",
+};
+
 export const BankNameLogo = [
     {
         name: "Access Bank",

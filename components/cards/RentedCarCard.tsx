@@ -2,6 +2,8 @@ import React from 'react'
 import { View, Text, TouchableOpacity, Image } from 'react-native'
 import { TrashIcon } from 'react-native-heroicons/outline'
 import { images } from '@/constants'
+import ProductImageFallback from '@/components/ProductImageFallback'
+import CachedImage from '@/components/CachedImage'
 
 interface RentedCarCardProps {
   car: {
@@ -38,17 +40,16 @@ const RentedCarCard: React.FC<RentedCarCardProps> = ({ car, onPress, onDelete })
       className="bg-white rounded-2xl p-4 mb-4 shadow-sm flex-row"
       onPress={onPress}
     >
-      <View className="w-24 h-24 bg-gray-200 rounded-lg overflow-hidden mr-4">
+      <View className="w-24 h-24 bg-gray-100 rounded-lg overflow-hidden mr-4">
         {carImage ? (
-          <Image
+          <CachedImage
             source={{ uri: carImage }}
             className="w-full h-full"
-            resizeMode="cover"
+            contentFit="cover"
+            recyclingKey={car.id}
           />
         ) : (
-          <View className="w-full h-full items-center justify-center">
-            <Text className="text-gray-400 text-xs text-center">No Image</Text>
-          </View>
+          <ProductImageFallback compact />
         )}
       </View>
       

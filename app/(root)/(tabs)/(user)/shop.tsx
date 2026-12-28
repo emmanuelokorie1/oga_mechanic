@@ -302,11 +302,12 @@ const Shop = () => {
     }
   }, []);
 
-  const renderProductCard = ({ item, index }: { item: any; index: number }) => (
-    <Animated.View
-      entering={FadeInDown.delay(index * 50).duration(400).springify()}
-      style={{ width: (LAYOUT.SCREEN_WIDTH - 24 - 12) / 2 }}
-    >
+  const cardWidth = (LAYOUT.SCREEN_WIDTH - 24 - 12) / 2;
+
+  const keyExtractor = useCallback((item: any) => String(item.id), []);
+
+  const renderProductCard = useCallback(({ item }: { item: any }) => (
+    <View style={{ width: cardWidth }}>
       <Card1
         Images={item.images?.[0]?.image}
         rating={item.rating || 0}
@@ -318,15 +319,32 @@ const Shop = () => {
         showLove={true}
         love={false}
         userCarMakes={userCarMakes}
-        onPress={() => {
-          router.push({
-            pathname: routes.ProductDetail,
-            params: { productId: item.id },
-          });
-        }}
       />
-    </Animated.View>
-  )
+    </View>
+  ), [cardWidth, userCarMakes]);
+
+  const listFooter = useMemo(() => {
+    if (isFetchingNextPage) {
+      return (
+        <View className="py-6 items-center">
+          <View className="bg-white px-4 py-2 rounded-full shadow-sm border border-gray-100">
+            <Text className="text-gray-500 text-sm font-NunitoMedium">Loading more...</Text>
+          </View>
+        </View>
+      );
+    }
+
+    if (!searchTriggered && !hasNextPage && products.length > 0) {
+      return (
+        <View className="py-8 items-center">
+          <View className="w-12 h-1 bg-gray-200 rounded-full mb-3" />
+          <Text className="text-gray-400 text-sm font-NunitoMedium">End of results</Text>
+        </View>
+      );
+    }
+
+    return null;
+  }, [isFetchingNextPage, searchTriggered, hasNextPage, products.length]);
 
   // Check if this is the initial load (no cached data yet)
   const isInitialLoad = (productsLoading && !productsData) || (categoriesLoading && !categories);
@@ -438,21 +456,22 @@ const Shop = () => {
             <FlatList
               data={displayProducts}
               renderItem={renderProductCard}
-              keyExtractor={(item) => item.id}
+              keyExtractor={keyExtractor}
               numColumns={2}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{
-                paddingHorizontal: 12, // Reduced padding (px-3)
+                paddingHorizontal: 12,
                 paddingTop: 8,
                 paddingBottom: SCROLL_PADDING_BOTTOM,
-                gap: 12, // Reduced vertical gap
+                gap: 12,
               }}
               columnWrapperStyle={{
-                gap: 12, // Consistent horizontal gap
+                gap: 12,
               }}
-              initialNumToRender={8}
-              maxToRenderPerBatch={8}
-              windowSize={7}
+              initialNumToRender={6}
+              maxToRenderPerBatch={6}
+              updateCellsBatchingPeriod={50}
+              windowSize={5}
               removeClippedSubviews={true}
               refreshControl={<RefreshControl {...refreshControl} />}
               onEndReached={() => {
@@ -461,30 +480,8 @@ const Shop = () => {
                   fetchNextPage();
                 }
               }}
-              onEndReachedThreshold={0.1}
-              ListFooterComponent={() => {
-                if (isFetchingNextPage) {
-                  return (
-                    <Animated.View entering={FadeInDown.duration(300)} className="py-6 items-center">
-                      <View className="bg-white px-4 py-2 rounded-full shadow-sm border border-gray-100">
-                        <Text className="text-gray-500 text-sm font-NunitoMedium">Loading more...</Text>
-                      </View>
-                    </Animated.View>
-                  );
-                }
-
-                // Show end of list message
-                if (!searchTriggered && !hasNextPage && products.length > 0) {
-                  return (
-                    <View className="py-8 items-center">
-                      <View className="w-12 h-1 bg-gray-200 rounded-full mb-3" />
-                      <Text className="text-gray-400 text-sm font-NunitoMedium">End of results</Text>
-                    </View>
-                  );
-                }
-
-                return null;
-              }}
+              onEndReachedThreshold={0.3}
+              ListFooterComponent={listFooter}
             />
           ) : (
             <ScrollView

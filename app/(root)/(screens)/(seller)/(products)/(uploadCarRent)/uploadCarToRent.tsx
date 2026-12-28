@@ -20,6 +20,8 @@ import { sellerRoutes } from '@/constants/routes'
 import { useCategories } from '@/hooks/useProducts'
 import { useVehicleMakes } from '@/hooks/useVehicleMakes'
 import { useActiveRoleProfile } from '@/hooks/useUserProfile'
+import { usePreventLeaveWhileSubmitting } from '@/hooks/usePreventLeaveWhileSubmitting'
+import SubmittingOverlay from '@/components/SubmittingOverlay'
 import { showToast } from '@/utils/toastUtils'
 import CustomAlert from '@/components/CustomAlert'
 import { useCustomAlert } from '@/hooks/useCustomAlert'
@@ -139,6 +141,11 @@ const UploadCarToRent = () => {
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([])
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  usePreventLeaveWhileSubmitting(isSubmitting, {
+    title: 'Saving Vehicle',
+    message: 'Please wait while your vehicle details are being submitted.',
+  });
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [aiVariationIndex, setAiVariationIndex] = useState(0);
   const { visible, alertConfig, hideAlert, showSuccess, showError } = useCustomAlert()
@@ -666,6 +673,12 @@ const UploadCarToRent = () => {
           buttonText={alertConfig.buttonText}
         />
       )}
+
+      <SubmittingOverlay
+        visible={isSubmitting}
+        title={isEditMode ? 'Updating Vehicle...' : 'Saving Vehicle...'}
+        subtitle="Please don't leave this screen while we submit"
+      />
     </SafeAreaView>
   )
 }

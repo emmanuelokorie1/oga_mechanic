@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { XMarkIcon, StarIcon } from 'react-native-heroicons/solid';
 import { StarIcon as StarIconOutline } from 'react-native-heroicons/outline';
 import CustomButton from '@/components/CustomButton';
@@ -55,19 +55,24 @@ const ProductReviewModal: React.FC<ProductReviewModalProps> = ({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={handleClose}
     >
-      <TouchableOpacity
-        className="flex-1 bg-black/50 justify-end "
-        activeOpacity={1}
-        onPress={handleClose}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        className="flex-1 justify-end"
       >
         <TouchableOpacity
+          className="flex-1 bg-black/50 justify-end"
           activeOpacity={1}
-          onPress={(e) => e.stopPropagation()}
+          onPress={handleClose}
         >
-          <View className="bg-white rounded-t-3xl min-h-[70%]">
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View className="bg-white rounded-t-3xl max-h-[85%]">
             {/* Header */}
             <View className="flex-row items-center justify-between p-5 border-b border-gray-200">
               <Text className="text-xl font-NunitoBold text-gray-900">
@@ -150,6 +155,7 @@ const ProductReviewModal: React.FC<ProductReviewModalProps> = ({
           </View>
         </TouchableOpacity>
       </TouchableOpacity>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

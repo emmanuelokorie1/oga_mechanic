@@ -9,6 +9,8 @@ import {
   FlatList,
   RefreshControl,
   Modal,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { router, useLocalSearchParams } from "expo-router"
@@ -752,15 +754,20 @@ const RentACarScreen = () => {
       <Modal
         visible={showFilters}
         transparent
+        statusBarTranslucent
         animationType="slide"
         onRequestClose={() => setShowFilters(false)}
       >
-        <TouchableOpacity 
-          className="flex-1 bg-black/40" 
-          activeOpacity={1} 
-          onPress={() => setShowFilters(false)} 
-        />
-        <View className="bg-white rounded-t-[32px] px-6 pt-4 pb-10 absolute bottom-0 left-0 right-0 shadow-2xl">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          className="flex-1 justify-end"
+        >
+          <TouchableOpacity 
+            className="flex-1 bg-black/40" 
+            activeOpacity={1} 
+            onPress={() => setShowFilters(false)} 
+          />
+          <View className="bg-white rounded-t-[32px] px-6 pt-4 pb-10 shadow-2xl">
           {/* Pull Handle */}
           <View className="w-12 h-1.5 bg-gray-200 rounded-full self-center mb-6" />
           
@@ -849,8 +856,8 @@ const RentACarScreen = () => {
               <View className="bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 flex-row items-center">
                 <Text className="text-gray-400 font-NunitoBold mr-1.5">₦</Text>
                 <TextInput
-                  value={minPrice}
-                  onChangeText={setMinPrice}
+                  value={minPrice ? Number(minPrice.replace(/\D/g, '')).toLocaleString() : ''}
+                  onChangeText={(t) => setMinPrice(t.replace(/\D/g, ''))}
                   placeholder="0"
                   keyboardType="numeric"
                   className="flex-1 text-sm font-NunitoBold text-gray-900"
@@ -865,8 +872,8 @@ const RentACarScreen = () => {
               <View className="bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 flex-row items-center">
                 <Text className="text-gray-400 font-NunitoBold mr-1.5">₦</Text>
                 <TextInput
-                  value={maxPrice}
-                  onChangeText={setMaxPrice}
+                  value={maxPrice ? Number(maxPrice.replace(/\D/g, '')).toLocaleString() : ''}
+                  onChangeText={(t) => setMaxPrice(t.replace(/\D/g, ''))}
                   placeholder="Any"
                   keyboardType="numeric"
                   className="flex-1 text-sm font-NunitoBold text-gray-900"
@@ -887,6 +894,7 @@ const RentACarScreen = () => {
             </Text>
           </TouchableOpacity>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   )

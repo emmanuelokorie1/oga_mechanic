@@ -39,7 +39,7 @@ export function useMechanicOrderNotifications(
     queryFn: () => mechanicAPI.getRepairRequests('pending'),
     enabled,
     refetchInterval: false, // WebSocket handles real-time delivery; polling disabled
-    staleTime: 0,
+    staleTime: 60 * 1000,
     gcTime: POLL_INTERVAL,
     retry: 1,
     refetchOnMount: true,

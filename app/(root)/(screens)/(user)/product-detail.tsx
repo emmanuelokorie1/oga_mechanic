@@ -18,6 +18,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as Haptics from 'expo-haptics';
+import { formatWhatsAppNumber, resolvePhoneWithAdminFallback } from '@/utils/phoneUtils';
 import { 
   ArrowLeftIcon,
   TagIcon,
@@ -214,34 +215,30 @@ const ProductDetail = () => {
 
   const handleCall = useCallback(() => {
     if (!product) return;
-    const merchantPhone = merchantProfileData?.data?.merchant_profile?.user?.phone_number;
-    const fallbackPhone = (product as any).merchant?.phone_number || product.contact_info?.phone || "08000000000";
-    
-    if (merchantPhone || fallbackPhone) {
-      setIsContactModalVisible(true);
-    } else {
-      showToast.error("Seller phone number not available");
-    }
+    setIsContactModalVisible(true);
     
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-  }, [product, merchantProfileData]);
+  }, [product]);
 
   const performVoiceCall = useCallback(() => {
     if (!product) return;
-    const merchantPhone = merchantProfileData?.data?.merchant_profile?.user?.phone_number;
-    const fallbackPhone = (product as any).merchant?.phone_number || product.contact_info?.phone || "08000000000";
-    const phoneNumber = merchantPhone || fallbackPhone;
+    const rawPhone =
+      merchantProfileData?.data?.merchant_profile?.user?.phone_number ||
+      (product as any).merchant?.phone_number ||
+      product.contact_info?.phone;
+    const phoneNumber = resolvePhoneWithAdminFallback(rawPhone);
     Linking.openURL(`tel:${phoneNumber}`);
   }, [product, merchantProfileData]);
 
   const performWhatsAppCall = useCallback(() => {
     if (!product) return;
-    const merchantPhone = merchantProfileData?.data?.merchant_profile?.user?.phone_number;
-    const fallbackPhone = (product as any).merchant?.phone_number || product.contact_info?.phone || "08000000000";
-    const phoneNumber = merchantPhone || fallbackPhone;
-    const cleanedNumber = phoneNumber.replace(/\D/g, '');
+    const rawPhone =
+      merchantProfileData?.data?.merchant_profile?.user?.phone_number ||
+      (product as any).merchant?.phone_number ||
+      product.contact_info?.phone;
+    const cleanedNumber = formatWhatsAppNumber(resolvePhoneWithAdminFallback(rawPhone));
     
     const user = (profileResponse as any)?.data || (profileResponse as any)?.user;
     const activeRole = user?.active_role || (profileResponse as any)?.active_role || "customer";
@@ -952,7 +949,11 @@ const ProductDetail = () => {
         onClose={() => setIsContactModalVisible(false)}
         onVoiceCall={performVoiceCall}
         onWhatsAppCall={performWhatsAppCall}
-        phoneNumber={merchantProfileData?.data?.merchant_profile?.user?.phone_number ?? product?.contact_info?.phone ?? "N/A"}
+        phoneNumber={resolvePhoneWithAdminFallback(
+          merchantProfileData?.data?.merchant_profile?.user?.phone_number ||
+          (product as any)?.merchant?.phone_number ||
+          product?.contact_info?.phone
+        )}
         storeName={merchantProfileData?.data?.merchant_profile?.store_name ?? undefined}
       />
 

@@ -3,6 +3,8 @@ import { View, Text, Image, TouchableOpacity } from 'react-native';
 import { CalendarIcon, CreditCardIcon, ClockIcon } from 'react-native-heroicons/outline';
 import { router } from 'expo-router';
 import { sellerRoutes } from '@/constants/routes';
+import ProductImageFallback from '@/components/ProductImageFallback';
+import CachedImage from '@/components/CachedImage';
 
 interface OrderItem {
   id: string;
@@ -80,17 +82,16 @@ const OrderItemCard: React.FC<OrderItemCardProps> = ({ order }) => {
         {/* Left Section - Product Info (35% width) */}
         <View className="mr-4" style={{ width: '35%' }}>
           {/* Product Image */}
-          <View className="w-full h-16 bg-gray-100 rounded-lg mb-3 items-center justify-center">
+          <View className="w-full h-16 bg-gray-100 rounded-lg overflow-hidden mb-3 items-center justify-center">
             {order.image ? (
-              <Image 
+              <CachedImage 
                 source={{ uri: order.image }} 
                 className="w-full h-full rounded-lg"
-                resizeMode="cover"
+                contentFit="cover"
+                recyclingKey={order.id}
               />
             ) : (
-              <View className="w-full h-full bg-gray-200 rounded-lg items-center justify-center">
-                <Text className="text-gray-400 text-xs">No Image</Text>
-              </View>
+              <ProductImageFallback compact />
             )}
           </View>
           

@@ -7,7 +7,7 @@ import {
   Image,
   Dimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { images } from '@/constants';
 
 const { width: screenWidth } = Dimensions.get('window');
@@ -36,6 +36,7 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
   imageErrors = new Set(),
   onImageError,
 }) => {
+  const insets = useSafeAreaInsets();
   const handlePrevious = () => {
     if (selectedIndex > 0) {
       onImageSelect(selectedIndex - 1);
@@ -54,15 +55,23 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
     <Modal
       visible={visible}
       transparent={true}
+      statusBarTranslucent={true}
       animationType="fade"
       onRequestClose={onClose}
     >
-      <SafeAreaView className="flex-1 bg-black">
-        <SafeAreaView className="flex-1">
+      <View
+        className="flex-1 bg-black"
+        style={{
+          paddingTop: Math.max(insets.top, 48),
+          paddingBottom: Math.max(insets.bottom, 20),
+        }}
+      >
+        <View className="flex-1">
           {/* Header */}
-          <View className="flex-row items-center justify-between px-6 py-4 bg-black/50">
+          <View className="flex-row items-center justify-between px-6 py-4 bg-black/50 z-10">
             <TouchableOpacity
               onPress={onClose}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
               className="w-12 h-12 rounded-full bg-white/20 items-center justify-center backdrop-blur-sm"
             >
               <Text className="text-white text-2xl font-light">×</Text>
@@ -141,8 +150,8 @@ const ImageGalleryModal: React.FC<ImageGalleryModalProps> = ({
               </TouchableOpacity>
             </View>
           )}
-        </SafeAreaView>
-      </SafeAreaView>
+        </View>
+      </View>
     </Modal>
   );
 };

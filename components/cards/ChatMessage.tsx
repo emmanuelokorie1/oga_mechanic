@@ -9,7 +9,7 @@ import {
   ActivityIndicator, 
   Dimensions 
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -18,6 +18,7 @@ import { Message, formatMessageTimestamp, isImageUrl, isUrl, isValidImageUri, pa
 import { formatCurrency } from "@/utils/useCurrencyFormatter";
 import { routes } from "@/constants/routes";
 import { showToast } from "@/utils/toastUtils";
+import CachedImage from "@/components/CachedImage";
 
 interface ChatMessageProps {
   item: Message;
@@ -34,6 +35,7 @@ const handleOpenFileUrl = (url?: string) => {
 };
 
 const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) => {
+  const insets = useSafeAreaInsets();
   const [isViewerVisible, setIsViewerVisible] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -96,10 +98,11 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) =
             style={{ minWidth: 235 }}
           >
             {productRef.image && isValidImageUri(productRef.image) ? (
-              <Image
+              <CachedImage
                 source={{ uri: productRef.image }}
-                className="w-12 h-12 rounded-lg bg-gray-100 mr-2.5"
-                resizeMode="cover"
+                style={{ width: 48, height: 48, borderRadius: 8, marginRight: 10, backgroundColor: '#F3F4F6' }}
+                contentFit="cover"
+                recyclingKey={productRef.id}
               />
             ) : (
               <View className="w-12 h-12 rounded-lg bg-red-50 items-center justify-center mr-2.5">
@@ -134,10 +137,11 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) =
               onPress={() => setIsViewerVisible(true)}
               className="relative rounded-xl overflow-hidden bg-black/10"
             >
-              <Image
+              <CachedImage
                 source={{ uri: effectiveImageUrl }}
-                className="w-56 h-56 rounded-xl"
-                resizeMode="cover"
+                style={{ width: 224, height: 224, borderRadius: 12 }}
+                contentFit="cover"
+                recyclingKey={String(item.id)}
                 onLoadStart={() => setImageLoading(true)}
                 onLoadEnd={() => setImageLoading(false)}
                 onError={() => {
@@ -161,16 +165,23 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) =
             <Modal
               visible={isViewerVisible}
               transparent={true}
+              statusBarTranslucent={true}
               animationType="fade"
               onRequestClose={() => setIsViewerVisible(false)}
             >
-              <SafeAreaView className="flex-1 bg-black justify-between">
+              <View
+                className="flex-1 bg-black justify-between"
+                style={{
+                  paddingTop: Math.max(insets.top, 48),
+                  paddingBottom: Math.max(insets.bottom, 20),
+                }}
+              >
                 {/* Modal Header */}
-                <View className="flex-row items-center justify-between px-5 py-3 bg-black/60">
+                <View className="flex-row items-center justify-between px-5 py-3 bg-black/60 z-10">
                   <TouchableOpacity
                     onPress={() => setIsViewerVisible(false)}
                     className="w-10 h-10 rounded-full bg-white/20 items-center justify-center"
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                   >
                     <XMarkIcon size={24} color="#FFFFFF" />
                   </TouchableOpacity>
@@ -178,7 +189,7 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) =
                   <TouchableOpacity
                     onPress={() => handleOpenFileUrl(effectiveImageUrl)}
                     className="flex-row items-center bg-white/20 px-3.5 py-2 rounded-full"
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                   >
                     <Text className="text-white text-xs font-semibold mr-1.5">Open in Browser</Text>
                     <ArrowTopRightOnSquareIcon size={14} color="#FFFFFF" />
@@ -187,13 +198,13 @@ const ChatMessage: React.FC<ChatMessageProps> = React.memo(({ item, onRetry }) =
 
                 {/* Modal Body */}
                 <View className="flex-1 items-center justify-center px-2">
-                  <Image
+                  <CachedImage
                     source={{ uri: effectiveImageUrl }}
-                    style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.75 }}
-                    resizeMode="contain"
+                    style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.72 }}
+                    contentFit="contain"
                   />
                 </View>
-              </SafeAreaView>
+              </View>
             </Modal>
           </View>
         ) : (item.messageType === "file" || item.messageType === "document") && item.fileUrl ? (

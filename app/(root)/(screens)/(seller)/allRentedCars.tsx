@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react'
-import { View, Text, TouchableOpacity, ScrollView, RefreshControl, TextInput, Modal } from 'react-native'
+import { View, Text, TouchableOpacity, ScrollView, RefreshControl, TextInput, Modal, KeyboardAvoidingView, Platform } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ArrowLeftIcon, PlusIcon, MagnifyingGlassIcon } from 'react-native-heroicons/outline'
@@ -73,10 +73,10 @@ const AllRentedCars = () => {
       return Array.isArray(data) ? data : (data?.results || []);
     },
     enabled: !!merchantId,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 
@@ -365,9 +365,14 @@ const AllRentedCars = () => {
           <Modal
             visible={showFilterModal}
             transparent={true}
+            statusBarTranslucent
             animationType="slide"
             onRequestClose={() => setShowFilterModal(false)}
           >
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={{ flex: 1 }}
+            >
             <TouchableOpacity
               style={{ flex: 1, backgroundColor: "rgba(0, 0, 0, 0.4)" }}
               activeOpacity={1}
@@ -389,22 +394,22 @@ const AllRentedCars = () => {
                       </Text>
                       <View className="space-y-3">
                         <View>
-                          <Text className="text-gray-500 mb-2">Min Price</Text>
+                          <Text className="text-gray-500 mb-2">Min Price (₦)</Text>
                           <TextInput
-                            value={minPrice}
-                            onChangeText={(text) => handlePriceChange('min', text)}
+                            value={minPrice ? Number(minPrice.replace(/\D/g, '')).toLocaleString() : ''}
+                            onChangeText={(text) => handlePriceChange('min', text.replace(/\D/g, ''))}
                             className="border border-gray-300 rounded-xl px-4 py-3 text-base font-NunitoMedium"
-                            placeholder="Enter minimum price"
+                            placeholder="e.g. 20,000"
                             keyboardType="numeric"
                           />
                         </View>
                         <View>
-                          <Text className="text-gray-500 mb-2">Max Price</Text>
+                          <Text className="text-gray-500 mb-2">Max Price (₦)</Text>
                           <TextInput
-                            value={maxPrice}
-                            onChangeText={(text) => handlePriceChange('max', text)}
+                            value={maxPrice ? Number(maxPrice.replace(/\D/g, '')).toLocaleString() : ''}
+                            onChangeText={(text) => handlePriceChange('max', text.replace(/\D/g, ''))}
                             className="border border-gray-300 rounded-xl px-4 py-3 text-base font-NunitoMedium"
-                            placeholder="Enter maximum price"
+                            placeholder="e.g. 250,000"
                             keyboardType="numeric"
                           />
                         </View>
@@ -436,6 +441,7 @@ const AllRentedCars = () => {
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
+            </KeyboardAvoidingView>
           </Modal>
 
           <ProfileCompletionModal

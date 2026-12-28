@@ -12,11 +12,18 @@ import CustomButton from '@/components/CustomButton'
 import { useVehicleMakes } from '@/hooks/useVehicleMakes'
 import api from '@/lib/axios'
 import { createFormDataFile } from '@/utils/imagePickerHelper'
+import { usePreventLeaveWhileSubmitting } from '@/hooks/usePreventLeaveWhileSubmitting'
+import SubmittingOverlay from '@/components/SubmittingOverlay'
 
 const UploadCarImages = () => {
   const [images, setImages] = useState<string[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [uploadStep, setUploadStep] = useState<'idle' | 'uploading-details' | 'uploading-images' | 'complete'>('idle')
+
+  const { allowLeave } = usePreventLeaveWhileSubmitting(isSubmitting, {
+    title: 'Upload in Progress',
+    message: 'Please wait while your product and photos are being uploaded.',
+  });
   
   const { formData, editMode, productId, productType } = useLocalSearchParams<{
     formData?: string;
@@ -26,7 +33,14 @@ const UploadCarImages = () => {
   }>();
 
   const isEditMode = editMode === 'true';
-  const parsedFormData = formData ? JSON.parse(formData) : null;
+  const parsedFormData = React.useMemo(() => {
+    if (!formData) return null;
+    try {
+      return JSON.parse(formData);
+    } catch {
+      return null;
+    }
+  }, [formData]);
   const type = productType || 'car'; // Default to 'car' for backward compatibility
   const isSparePart = type === 'spare-part';
   const isRental = type === 'rental-car';
@@ -144,7 +158,8 @@ const UploadCarImages = () => {
         <View className="flex-row items-center justify-between px-5 py-4">
           <TouchableOpacity 
             onPress={handleBack}
-            className="w-10 h-10 items-center justify-center rounded-xl bg-gray-100"
+            disabled={isSubmitting}
+            className={`w-10 h-10 items-center justify-center rounded-xl bg-gray-100 ${isSubmitting ? 'opacity-40' : ''}`}
           >
             <ArrowLeftIcon size={20} color="#374151" />
           </TouchableOpacity>
@@ -329,6 +344,18 @@ const UploadCarImages = () => {
           </Text>
         </View>
       </ScrollView>
+
+      <SubmittingOverlay
+        visible={isSubmitting}
+        title={
+          uploadStep === 'uploading-details'
+            ? `Creating ${productLabel} Listing...`
+            : uploadStep === 'uploading-images'
+            ? 'Uploading Images...'
+            : 'Uploading...'
+        }
+        subtitle="Please don't leave this screen until the upload finishes"
+      />
     </SafeAreaView>
   )
 }

@@ -20,6 +20,7 @@ import { useArrivalCodeStore } from '@/stores/arrivalCodeStore';
 import { mechanicAPI } from '@/lib/api/mechanic';
 import { playGeneralNotificationSound } from '@/utils/sound';
 import { useActiveRoleProfile } from '@/hooks/useUserProfile';
+import { resolvePhoneWithAdminFallback } from '@/utils/phoneUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -186,10 +187,10 @@ export const CustomerArrivalCodeModal: React.FC = () => {
   };
 
   const handleCallMechanic = () => {
-    if (!mechanicPhone) return;
+    const dialNumber = resolvePhoneWithAdminFallback(mechanicPhone);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      Linking.openURL(`tel:${mechanicPhone}`);
+      Linking.openURL(`tel:${dialNumber}`);
     } catch {}
   };
 

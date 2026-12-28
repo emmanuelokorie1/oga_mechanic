@@ -24,6 +24,9 @@ import { ChevronRightIcon, ArrowRightOnRectangleIcon } from "react-native-heroic
 import SwitchUserModal from "@/components/modals/SwitchUserModal";
 import LogoutModal from "@/components/modals/LogoutModal";
 import { useCentralizedLogout } from "@/hooks/useCentralizedLogout";
+import { useBiometricPreference } from "@/hooks/useBiometricPreference";
+import SupportSection from "@/components/SupportSection";
+import Constants from "expo-constants";
 import { usePrimaryUserProfile } from "@/hooks/useUserProfile";
 import { useMerchantAnalytics } from "@/hooks/useMerchantAnalytics";
 import { PrimaryUserProfileResponse } from "@/lib/api/user";
@@ -36,8 +39,7 @@ import KYCBanner from "@/components/KYCBanner";
 import { useMerchantProfile, useVehicleRentalProfile } from "@/hooks/useUserProfile";
 
 const SellerProfile = () => {
-  const [isEnabledFaceId, setIsEnabledFaceId] = useState(false);
-  const [isEnabledEnablePass, setIsEnabledEnablePass] = useState(false);
+  const { isBiometricEnabled, isUpdatingBiometric, toggleBiometric } = useBiometricPreference();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showSwitchUserModal, setShowSwitchUserModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -217,7 +219,7 @@ const SellerProfile = () => {
         className="flex-1"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: SCROLL_PADDING_BOTTOM,
+          paddingBottom: 100,
         }}
         refreshControl={
           <RefreshControl 
@@ -365,22 +367,10 @@ const SellerProfile = () => {
                 rightElement={
                   <Switch
                     trackColor={{ false: "#E5E7EB", true: "#50BE4E" }}
-                    thumbColor={isEnabledFaceId ? "white" : "#F3F4F6"}
-                    onValueChange={setIsEnabledFaceId}
-                    value={isEnabledFaceId}
-                  />
-                }
-              />
-              <MenuItem
-                title="Enable password login"
-                icon={icons.enablePass}
-                showChevron={false}
-                rightElement={
-                  <Switch
-                    trackColor={{ false: "#E5E7EB", true: "#50BE4E" }}
-                    thumbColor={isEnabledEnablePass ? "white" : "#F3F4F6"}
-                    onValueChange={setIsEnabledEnablePass}
-                    value={isEnabledEnablePass}
+                    thumbColor={isBiometricEnabled ? "white" : "#F3F4F6"}
+                    onValueChange={toggleBiometric}
+                    value={isBiometricEnabled}
+                    disabled={isUpdatingBiometric}
                   />
                 }
               />
@@ -389,19 +379,7 @@ const SellerProfile = () => {
 
           {/* Support */}
           <Animated.View entering={FadeInDown.delay(300).duration(600).springify()}>
-            <Text className="text-sm font-NunitoBold text-gray-500 uppercase my-3 ml-1">
-              Support
-            </Text>
-            <View className="bg-white rounded-3xl px-5 py-2 shadow-sm border border-gray-100/50">
-              {ProfileSopprt.options.map((item) => (
-                <MenuItem
-                  key={item.id}
-                  title={item.name}
-                  icon={item.image}
-                  onPress={() => router.push(routes.supportSuggestions as any)}
-                />
-              ))}
-            </View>
+            <SupportSection />
           </Animated.View>
 
           {/* Logout */}
@@ -421,9 +399,9 @@ const SellerProfile = () => {
               </Text>
             </TouchableOpacity>
             
-            <View className="items-center mt-6 mb-4">
+            <View className="items-center mt-3 mb-0">
               <Text className="text-gray-400 text-xs font-NunitoMedium">
-                Version 1.0.0 • Build 142
+                Version {Constants.expoConfig?.version || '1.0.1'}
               </Text>
             </View>
           </Animated.View>
