@@ -64,7 +64,8 @@ const ContactSelectionModal: React.FC<ContactSelectionModalProps> = ({
                     onVoiceCall();
                     onClose();
                   }}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
+                  style={styles.optionWrapper}
                 >
                   <LinearGradient
                     colors={['#D30309', '#B91C1C']}
@@ -91,7 +92,8 @@ const ContactSelectionModal: React.FC<ContactSelectionModalProps> = ({
                     onWhatsAppCall();
                     onClose();
                   }}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
+                  style={styles.optionWrapper}
                 >
                   <LinearGradient
                     colors={['#25D366', '#128C7E']}
@@ -151,12 +153,16 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
+  optionWrapper: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    marginBottom: 12,
+  },
   optionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderRadius: 24,
-    marginBottom: 12,
+    borderRadius: 18,
   }
 });
 

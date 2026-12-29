@@ -42,7 +42,7 @@ interface SearchBarWithCategoriesProps {
   minPrice?: string;
   maxPrice?: string;
   onPriceChange?: (field: "min" | "max", value: string) => void;
-  onApplySearch?: (categoryId?: number | null) => void;
+  onApplySearch?: (categoryId?: number | null, overrideMinPrice?: string, overrideMaxPrice?: string) => void;
   onResetSearch?: () => void;
   isSearching?: boolean;
 }
@@ -269,10 +269,12 @@ const SearchBarWithCategories = ({
 
   const handleApplyFilter = () => {
     if (isPriceRangeInvalid) return;
-    onPriceChange?.("min", stripPriceFormatting(localMin));
-    onPriceChange?.("max", stripPriceFormatting(localMax));
+    const nextMin = stripPriceFormatting(localMin);
+    const nextMax = stripPriceFormatting(localMax);
+    onPriceChange?.("min", nextMin);
+    onPriceChange?.("max", nextMax);
     setShowFilterModal(false);
-    onApplySearch?.();
+    onApplySearch?.(undefined, nextMin, nextMax);
   };
 
   const handleResetFilter = () => {

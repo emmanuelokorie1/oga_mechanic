@@ -477,7 +477,7 @@ const ProductDetail = () => {
       <ScrollView 
         className="flex-1" 
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 12 }}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} colors={["#D30309"]} tintColor="#D30309" />
         }
@@ -572,7 +572,7 @@ const ProductDetail = () => {
         {/* Content Section */}
         <Animated.View 
           style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}
-          className="px-5 pt-2 pb-10"
+          className="px-5 pt-2 pb-2"
         >
           {/* Main Info Card */}
           <View className="bg-white rounded-[26px] p-4 shadow-xs border border-gray-200 mb-4">
@@ -767,7 +767,7 @@ const ProductDetail = () => {
           </View>
 
           {/* Merchant / Seller Section */}
-          <View className="mb-4 bg-white rounded-[26px] p-5 shadow-xs border border-gray-200">
+          <View className="mb-0 bg-white rounded-[26px] p-5 shadow-xs border border-gray-200">
             <View className="flex-row items-center justify-between pb-3.5 mb-3.5 border-b border-gray-100">
               <View className="flex-1 mr-2">
                 <Text className="text-[16px] font-NunitoExtraBold text-gray-900">
@@ -783,7 +783,19 @@ const ProductDetail = () => {
             </View>
 
             <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center flex-1 mr-3">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                disabled={!product.merchant_id}
+                onPress={() => {
+                  if (product.merchant_id) {
+                    router.push({
+                      pathname: '/(root)/(screens)/(user)/merchant-profile' as any,
+                      params: { merchantId: product.merchant_id },
+                    });
+                  }
+                }}
+                className="flex-row items-center flex-1 mr-3"
+              >
                 <View className="w-12 h-12 rounded-2xl bg-primary-100 items-center justify-center border border-primary-200">
                   <Text className="text-primary-700 font-NunitoExtraBold text-base uppercase">
                     {merchantProfileData?.data?.merchant_profile?.store_name?.[0] || product.merchant_email?.[0] || 'M'}
@@ -793,11 +805,18 @@ const ProductDetail = () => {
                   <Text className="text-[15px] font-NunitoExtraBold text-gray-900" numberOfLines={1}>
                     {merchantProfileData?.data?.merchant_profile?.store_name || (product.merchant_email ? product.merchant_email.split('@')[0] : 'Merchant Store')}
                   </Text>
-                  <Text className="text-[11px] font-NunitoMedium text-gray-400 mt-0.5">
-                    Rating: {product.merchant_rating ? Number(product.merchant_rating).toFixed(1) : '5.0'} ★
-                  </Text>
+                  <View className="flex-row items-center mt-0.5">
+                    <Text className="text-[11px] font-NunitoMedium text-gray-400">
+                      Rating: {product.merchant_rating ? Number(product.merchant_rating).toFixed(1) : '5.0'} ★
+                    </Text>
+                    {product.merchant_id ? (
+                      <Text className="text-[11px] font-NunitoBold text-primary-600 ml-2">
+                        • View Store ›
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
-              </View>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={handleChat}

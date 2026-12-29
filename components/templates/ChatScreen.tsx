@@ -512,15 +512,24 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
               {showAttachmentButton && !!onAttachFile && (
                 <TouchableOpacity
                   onPress={handleAttachment}
-                  className="w-12 h-12 bg-gray-100 rounded-2xl items-center justify-center active:bg-gray-200"
+                  className="w-12 h-12 bg-gray-100 rounded-full items-center justify-center active:bg-gray-200"
                   activeOpacity={0.7}
                 >
-                  <PaperClipIcon size={21} color="#64748b" />
+                  <PaperClipIcon size={20} color="#64748b" />
                 </TouchableOpacity>
               )}
 
               {/* Message Input */}
-              <View className="flex-1">
+              <View
+                className="flex-1 justify-center"
+                style={{
+                  backgroundColor: "#f1f5f9",
+                  borderRadius: 24,
+                  minHeight: 48,
+                  paddingHorizontal: 16,
+                  paddingVertical: Platform.OS === "ios" ? 10 : 8,
+                }}
+              >
                 <TextInput
                   ref={inputRef}
                   value={inputText}
@@ -531,15 +540,11 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
                   maxLength={1000}
                   textAlignVertical="center"
                   style={{
-                    backgroundColor: "#f1f5f9",
-                    borderRadius: 24,
-                    paddingHorizontal: 18,
-                    paddingTop: Platform.OS === "ios" ? 13 : 11,
-                    paddingBottom: Platform.OS === "ios" ? 13 : 11,
-                    fontSize: 16,
-                    lineHeight: 22,
-                    maxHeight: 130,
-                    minHeight: 48,
+                    fontSize: 15,
+                    lineHeight: 20,
+                    maxHeight: 110,
+                    paddingTop: 0,
+                    paddingBottom: 0,
                     color: "#0f172a",
                   }}
                   autoCapitalize="sentences"
@@ -552,16 +557,16 @@ const ChatScreen: React.FC<ChatScreenProps> = ({
                 <TouchableOpacity
                   onPress={handleSendMessage}
                   disabled={!inputText.trim() && !attachedProduct}
-                  className="w-12 h-12 rounded-2xl items-center justify-center"
+                  className="w-12 h-12 rounded-full items-center justify-center"
                   style={{
                     backgroundColor: inputText.trim() || attachedProduct ? "#D30309" : "#e2e8f0",
                   }}
                   activeOpacity={0.85}
                 >
                   <PaperAirplaneIcon
-                    size={20}
+                    size={19}
                     color={inputText.trim() || attachedProduct ? "#fff" : "#94a3b8"}
-                    style={{ transform: [{ rotate: "-35deg" }] }}
+                    style={{ transform: [{ rotate: "-35deg" }], marginLeft: 2 }}
                   />
                 </TouchableOpacity>
               </Animated.View>

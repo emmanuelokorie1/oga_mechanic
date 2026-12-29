@@ -34,8 +34,16 @@ const FollowedMerchants = () => {
     const merchantUser = item.merchant || item.merchant_profile?.user || {};
     const merchantProfile = item.merchant_profile || {};
     
-    const displayName = merchantUser.business_name || `${merchantUser.first_name || ''} ${merchantUser.last_name || ''}`.trim() || 'Unknown Merchant';
-    const profileImage = merchantProfile.profile_picture || merchantUser.profile_image || merchantUser.profile_picture;
+    const displayName =
+      merchantProfile.store_name ||
+      merchantUser.business_name ||
+      `${merchantUser.first_name || ''} ${merchantUser.last_name || ''}`.trim() ||
+      'Unknown Merchant';
+    const profileImage =
+      merchantProfile.profile_picture ||
+      merchantProfile.selfie ||
+      merchantUser.profile_image ||
+      merchantUser.profile_picture;
     const merchantUuid = merchantUser.id;
 
     return (

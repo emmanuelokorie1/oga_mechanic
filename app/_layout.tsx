@@ -189,20 +189,38 @@ function AppContent() {
           return;
         }
 
+        const titleBodyText = `${data?.title || ''} ${data?.body || ''} ${data?.message || ''}`.toLowerCase();
+        const productRequestId = data?.product_request_id || requestId;
+
         // 2. Product Request (Reverse Marketplace) notifications
-        if (rawType === 'product_request_new' && isValidRouteId(requestId)) {
-          router.push({
-            pathname: sellerRoutes.productRequestDetail as any,
-            params: { id: String(requestId) },
-          });
+        const isProductRequestNew =
+          rawType === 'product_request_new' || titleBodyText.includes('new product request');
+        const isProductRequestReply =
+          rawType === 'product_request_reply' ||
+          titleBodyText.includes('seller found your item') ||
+          titleBodyText.includes('replied to your request');
+
+        if (isProductRequestNew) {
+          if (isValidRouteId(productRequestId)) {
+            router.push({
+              pathname: sellerRoutes.productRequestDetail as any,
+              params: { id: String(productRequestId) },
+            });
+          } else {
+            router.push(sellerRoutes.productRequests as any);
+          }
           return;
         }
 
-        if (rawType === 'product_request_reply' && isValidRouteId(requestId)) {
-          router.push({
-            pathname: routes.productRequestDetail as any,
-            params: { id: String(requestId) },
-          });
+        if (isProductRequestReply) {
+          if (isValidRouteId(productRequestId)) {
+            router.push({
+              pathname: routes.productRequestDetail as any,
+              params: { id: String(productRequestId) },
+            });
+          } else {
+            router.push(routes.myProductRequests as any);
+          }
           return;
         }
 
@@ -214,8 +232,6 @@ function AppContent() {
           data?.related_object_id ||
           data?.related_id ||
           data?.id;
-
-        const titleBodyText = `${data?.title || ''} ${data?.body || ''} ${data?.message || ''}`.toLowerCase();
 
         const isRepairNotification =
           rawType.includes('repair') ||

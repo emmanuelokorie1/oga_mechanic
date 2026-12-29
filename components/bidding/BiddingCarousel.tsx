@@ -7,6 +7,10 @@ import { routes, mechanicRoutes, sellerRoutes } from "@/constants/routes";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useActiveBiddingProducts } from "@/hooks/useProducts";
 import { useUserRepairRequests } from "@/hooks/useRepairRequests";
+import { useQuery } from "@tanstack/react-query";
+import { productRequestsAPI, ProductRequestItem } from "@/lib/api/productRequests";
+import CachedImage from "@/components/CachedImage";
+import { LinearGradient } from "expo-linear-gradient";
 
 const { width: screenWidth } = Dimensions.get("window");
 
@@ -229,10 +233,563 @@ const BiddingCarouselSkeleton: React.FC<{ containerPadding?: number; fallbackVar
   );
 };
 
+const formatCompactNaira = (value?: string | null): string | null => {
+  if (!value) return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  if (num >= 1_000_000) {
+    const m = num / 1_000_000;
+    return `₦${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (num >= 1_000) {
+    return `₦${Math.round(num / 1_000)}k`;
+  }
+  return `₦${num.toLocaleString()}`;
+};
+
+type UserHeroSlide =
+  | {
+      kind: 'promo';
+      id: string;
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      cta: string;
+      gradient: readonly [string, string, string];
+      glowColor: string;
+      ctaTextColor: string;
+      icon: string;
+      iconColor: string;
+      route: string;
+    }
+  | {
+      kind: 'request';
+      id: string;
+      request: ProductRequestItem;
+    };
+
+const FIND_MECHANIC_SLIDE: UserHeroSlide = {
+  kind: 'promo',
+  id: 'find-mechanic',
+  eyebrow: '24/7 VERIFIED PROS',
+  title: 'Find a mechanic',
+  subtitle: 'Roadside rescue & workshop repairs',
+  cta: 'Book Service',
+  gradient: ['#E11D48', '#C80912', '#8F070E'],
+  glowColor: 'rgba(255, 180, 180, 0.22)',
+  ctaTextColor: '#B91C1C',
+  icon: 'car-wrench',
+  iconColor: 'rgba(255,255,255,0.14)',
+  route: routes.findMechanic,
+};
+
+const HERO_SIDE_PADDING = 20;
+const HERO_CARD_GAP = 12;
+const HERO_CARD_WIDTH = Math.round(screenWidth * 0.82);
+const HERO_SNAP_INTERVAL = HERO_CARD_WIDTH + HERO_CARD_GAP;
+const HERO_CARD_HEIGHT = 166;
+
+const UserFallbackCarousel: React.FC<{ openRequests: ProductRequestItem[] }> = ({ openRequests }) => {
+  const slides: UserHeroSlide[] = useMemo(() => {
+    if (openRequests.length === 0) {
+      return [FIND_MECHANIC_SLIDE];
+    }
+    const requestSlides: UserHeroSlide[] = openRequests.slice(0, 3).map((req) => ({
+      kind: 'request',
+      id: `req-${req.id}`,
+      request: req,
+    }));
+    return [FIND_MECHANIC_SLIDE, ...requestSlides];
+  }, [openRequests]);
+
+  const scrollX = useRef(new Animated.Value(0)).current;
+
+  const cardWidth = slides.length <= 1 ? screenWidth - HERO_SIDE_PADDING * 2 : HERO_CARD_WIDTH;
+  const snapInterval = cardWidth + HERO_CARD_GAP;
+
+  // Exact snap offsets so:
+  // - single card fills 100% width cleanly
+  // - first card aligns flush-left (next card peeks on the right)
+  // - middle cards center cleanly (peeks on both sides)
+  // - last card aligns flush-right (previous card peeks on the left, zero blank space)
+  const snapOffsets = useMemo(() => {
+    const count = slides.length;
+    if (count <= 1) return [0];
+    const totalContentWidth =
+      HERO_SIDE_PADDING * 2 + count * cardWidth + (count - 1) * HERO_CARD_GAP;
+    const maxOffset = Math.max(0, totalContentWidth - screenWidth);
+    const centerShift = (screenWidth - cardWidth) / 2;
+
+    return slides.map((_, idx) => {
+      if (idx === 0) return 0;
+      if (idx === count - 1) return maxOffset;
+      const cardLeft = HERO_SIDE_PADDING + idx * snapInterval;
+      return Math.max(0, Math.min(maxOffset, cardLeft - centerShift));
+    });
+  }, [slides, cardWidth, snapInterval]);
+
+  return (
+    <View style={{ marginTop: 6, marginBottom: 4 }}>
+      <Animated.FlatList
+        data={slides}
+        keyExtractor={(item) => item.id}
+        horizontal
+        scrollEnabled={slides.length > 1}
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+          { useNativeDriver: false }
+        )}
+        decelerationRate="fast"
+        snapToOffsets={snapOffsets}
+        disableIntervalMomentum
+        contentContainerStyle={{
+          paddingHorizontal: HERO_SIDE_PADDING,
+          paddingVertical: 4,
+        }}
+        ItemSeparatorComponent={() => <View style={{ width: HERO_CARD_GAP }} />}
+        renderItem={({ item, index }) => {
+          const prevOffset = index > 0 ? snapOffsets[index - 1] : snapOffsets[0] - snapInterval;
+          const currOffset = snapOffsets[index] ?? 0;
+          const nextOffset =
+            index < snapOffsets.length - 1
+              ? snapOffsets[index + 1]
+              : currOffset + snapInterval;
+          const inputRange = [prevOffset, currOffset, nextOffset];
+          const scale = scrollX.interpolate({
+            inputRange,
+            outputRange: [0.95, 1, 0.95],
+            extrapolate: 'clamp',
+          });
+          const opacity = scrollX.interpolate({
+            inputRange,
+            outputRange: [0.84, 1, 0.84],
+            extrapolate: 'clamp',
+          });
+          const parallaxX = scrollX.interpolate({
+            inputRange,
+            outputRange: [-14, 0, 14],
+            extrapolate: 'clamp',
+          });
+
+          if (item.kind === 'promo') {
+            return (
+              <Animated.View
+                style={{
+                  width: cardWidth,
+                  transform: [{ scale }],
+                  opacity,
+                  shadowColor: '#0F172A',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.14,
+                  shadowRadius: 14,
+                  elevation: 5,
+                }}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.93}
+                  onPress={() => router.push(item.route as any)}
+                  style={{ borderRadius: 22, overflow: 'hidden' }}
+                >
+                  <LinearGradient
+                    colors={item.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={{
+                      width: '100%',
+                      height: HERO_CARD_HEIGHT,
+                      paddingHorizontal: 20,
+                      paddingVertical: 18,
+                      justifyContent: 'space-between',
+                      borderRadius: 22,
+                      borderWidth: 1,
+                      borderColor: 'rgba(255,255,255,0.16)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {/* Parallax Watermark Icon */}
+                    <Animated.View
+                      style={{
+                        position: 'absolute',
+                        right: -12,
+                        bottom: -14,
+                        zIndex: 1,
+                        transform: [{ translateX: parallaxX }],
+                      }}
+                    >
+                      <MaterialCommunityIcons name={item.icon as any} size={136} color={item.iconColor} />
+                    </Animated.View>
+
+                    {/* Top Eyebrow */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', zIndex: 10 }}>
+                      <View
+                        style={{
+                          backgroundColor: 'rgba(255,255,255,0.16)',
+                          paddingHorizontal: 9,
+                          paddingVertical: 3.5,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: 'rgba(255,255,255,0.18)',
+                        }}
+                      >
+                        <Text
+                          style={{ fontSize: 10, color: '#FFFFFF', letterSpacing: 0.8 }}
+                          className="font-NunitoExtraBold"
+                        >
+                          {item.eyebrow}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Title + Subtitle */}
+                    <View style={{ zIndex: 10, paddingRight: 36 }}>
+                      <Text
+                        style={{ fontSize: 22, color: '#FFFFFF', letterSpacing: -0.4, marginBottom: 2 }}
+                        className="font-NunitoExtraBold"
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.84)' }}
+                        className="font-NunitoMedium"
+                        numberOfLines={1}
+                      >
+                        {item.subtitle}
+                      </Text>
+                    </View>
+
+                    {/* CTA Pill */}
+                    <View
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 999,
+                        paddingVertical: 6,
+                        paddingLeft: 14,
+                        paddingRight: 6,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        alignSelf: 'flex-start',
+                        zIndex: 10,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.12,
+                        shadowRadius: 4,
+                        elevation: 2,
+                      }}
+                    >
+                      <Text
+                        style={{ color: item.ctaTextColor, fontSize: 12.5, marginRight: 8 }}
+                        className="font-NunitoExtraBold"
+                      >
+                        {item.cta}
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: '#D30309',
+                          borderRadius: 13,
+                          width: 24,
+                          height: 24,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <MaterialCommunityIcons name="arrow-right" size={14} color="#FFFFFF" />
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </Animated.View>
+            );
+          }
+
+          // Live Product Request Hero Card
+          const req = item.request;
+          const thumbUri = req.images?.[0];
+          const vehicleLine = [req.vehicle_year, req.vehicle_make, req.vehicle_model]
+            .filter(Boolean)
+            .join(' ');
+          const minB = formatCompactNaira(req.budget_min);
+          const maxB = formatCompactNaira(req.budget_max);
+          const budgetLine = minB && maxB ? `${minB} – ${maxB}` : maxB ? `Up to ${maxB}` : minB ? `From ${minB}` : '';
+          const hasReplies = (req.replies_count || 0) > 0;
+
+          return (
+            <Animated.View
+              style={{
+                width: cardWidth,
+                transform: [{ scale }],
+                opacity,
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.16,
+                shadowRadius: 14,
+                elevation: 5,
+              }}
+            >
+              <TouchableOpacity
+                activeOpacity={0.93}
+                onPress={() =>
+                  router.push({
+                    pathname: routes.productRequestDetail as any,
+                    params: { id: String(req.id) },
+                  })
+                }
+                style={{ borderRadius: 22, overflow: 'hidden' }}
+              >
+                <LinearGradient
+                  colors={['#1E293B', '#0F172A', '#090E1A']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={{
+                    width: '100%',
+                    height: HERO_CARD_HEIGHT,
+                    paddingHorizontal: 16,
+                    paddingVertical: 15,
+                    justifyContent: 'space-between',
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Parallax Watermark when no thumbnail */}
+                  {!thumbUri && (
+                    <Animated.View
+                      style={{
+                        position: 'absolute',
+                        right: -12,
+                        bottom: -14,
+                        zIndex: 1,
+                        transform: [{ translateX: parallaxX }],
+                      }}
+                    >
+                      <MaterialCommunityIcons name="bullhorn-outline" size={120} color="rgba(255,255,255,0.06)" />
+                    </Animated.View>
+                  )}
+
+                  {/* Top Pills Row */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 10 }}>
+                    <View
+                      style={{
+                        backgroundColor: 'rgba(16, 185, 129, 0.16)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(52, 211, 153, 0.28)',
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 999,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#34D399' }} />
+                      <Text style={{ fontSize: 10.5, color: '#6EE7B7' }} className="font-NunitoExtraBold">
+                        Your Request
+                      </Text>
+                    </View>
+
+                    {req.category?.name ? (
+                      <View
+                        style={{
+                          backgroundColor: 'rgba(255,255,255,0.1)',
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 999,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10.5, color: '#CBD5E1' }} className="font-NunitoBold">
+                          {req.category.name}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {hasReplies ? (
+                      <View
+                        style={{
+                          backgroundColor: '#E11D48',
+                          paddingHorizontal: 8.5,
+                          paddingVertical: 3,
+                          borderRadius: 999,
+                          marginLeft: 'auto',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <MaterialCommunityIcons name="tag-outline" size={11} color="#FFFFFF" />
+                        <Text style={{ fontSize: 10.5, color: '#FFFFFF' }} className="font-NunitoExtraBold">
+                          {req.replies_count} {req.replies_count === 1 ? 'Offer' : 'Offers'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Middle & Bottom Content + Framed Thumbnail */}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, zIndex: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{ fontSize: 18, color: '#FFFFFF', letterSpacing: -0.3, marginBottom: 2 }}
+                        className="font-NunitoExtraBold"
+                        numberOfLines={1}
+                      >
+                        {req.title}
+                      </Text>
+
+                      {vehicleLine ? (
+                        <Text
+                          style={{ fontSize: 12, color: 'rgba(203,213,225,0.85)', marginBottom: budgetLine ? 2 : 10 }}
+                          className="font-NunitoMedium"
+                          numberOfLines={1}
+                        >
+                          {vehicleLine}
+                        </Text>
+                      ) : null}
+
+                      {budgetLine ? (
+                        <Text
+                          style={{ fontSize: 12, color: '#34D399', marginBottom: 10 }}
+                          className="font-NunitoExtraBold"
+                          numberOfLines={1}
+                        >
+                          Budget: {budgetLine}
+                        </Text>
+                      ) : !vehicleLine ? (
+                        <Text
+                          style={{ fontSize: 12, color: 'rgba(203,213,225,0.75)', marginBottom: 10 }}
+                          className="font-NunitoMedium"
+                          numberOfLines={1}
+                        >
+                          {req.description || 'Tap to view seller responses'}
+                        </Text>
+                      ) : null}
+
+                      <View
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: 999,
+                          paddingVertical: 5,
+                          paddingLeft: 12,
+                          paddingRight: 5,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          alignSelf: 'flex-start',
+                        }}
+                      >
+                        <Text
+                          style={{ color: '#0F172A', fontSize: 12, marginRight: 7 }}
+                          className="font-NunitoExtraBold"
+                        >
+                          {hasReplies ? 'View Offers' : 'View Request'}
+                        </Text>
+                        <View
+                          style={{
+                            backgroundColor: '#D30309',
+                            borderRadius: 11,
+                            width: 22,
+                            height: 22,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <MaterialCommunityIcons name="arrow-right" size={13} color="#FFFFFF" />
+                        </View>
+                      </View>
+                    </View>
+
+                    {thumbUri ? (
+                      <Animated.View
+                        style={{
+                          width: 82,
+                          height: 82,
+                          borderRadius: 16,
+                          overflow: 'hidden',
+                          borderWidth: 1.5,
+                          borderColor: 'rgba(255,255,255,0.22)',
+                          backgroundColor: '#1E293B',
+                          transform: [{ translateX: parallaxX }],
+                        }}
+                      >
+                        <CachedImage
+                          source={{ uri: thumbUri }}
+                          style={{ width: '100%', height: '100%' }}
+                          contentFit="cover"
+                        />
+                      </Animated.View>
+                    ) : null}
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            </Animated.View>
+          );
+        }}
+      />
+
+      {/* Smooth Interpolated Dot Indicator */}
+      {slides.length > 1 && (
+        <View
+          style={{
+            flexDirection: 'row',
+            width: '100%',
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 8,
+          }}
+        >
+          {slides.map((slide, index) => {
+            const prevOffset = index > 0 ? snapOffsets[index - 1] : snapOffsets[0] - HERO_SNAP_INTERVAL;
+            const currOffset = snapOffsets[index] ?? 0;
+            const nextOffset =
+              index < snapOffsets.length - 1
+                ? snapOffsets[index + 1]
+                : currOffset + HERO_SNAP_INTERVAL;
+            const inputRange = [prevOffset, currOffset, nextOffset];
+            const dotWidth = scrollX.interpolate({
+              inputRange,
+              outputRange: [6, 20, 6],
+              extrapolate: 'clamp',
+            });
+            const dotOpacity = scrollX.interpolate({
+              inputRange,
+              outputRange: [0.28, 1, 0.28],
+              extrapolate: 'clamp',
+            });
+            return (
+              <Animated.View
+                key={slide.id}
+                style={{
+                  width: dotWidth,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: '#E11D48',
+                  opacity: dotOpacity,
+                  marginHorizontal: 3,
+                }}
+              />
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+};
+
 const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0, onFallbackChange, fallbackVariant = 'user', onSellerAction }) => {
   const { data: activeBiddingRes, isLoading: isBiddingLoading } = useActiveBiddingProducts();
   const isUserVariant = fallbackVariant === 'user';
   const { data: userRepairRequestsRes, isLoading: isRepairLoading } = useUserRepairRequests(undefined, isUserVariant);
+  const { data: myProductRequestsRes } = useQuery({
+    queryKey: ['user', 'product-requests', 'carousel'],
+    queryFn: () => productRequestsAPI.getRequests({ scope: 'mine', page_size: 5 }),
+    enabled: isUserVariant,
+    staleTime: 60 * 1000,
+  });
+
+  const openProductRequests = useMemo(() => {
+    if (!isUserVariant || !myProductRequestsRes?.results) return [];
+    return myProductRequestsRes.results.filter((r) => r.status === 'open');
+  }, [isUserVariant, myProductRequestsRes]);
 
   const [activeAdIndex, setActiveAdIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
@@ -1229,60 +1786,8 @@ const BiddingCarousel: React.FC<BiddingCarouselProps> = ({ containerPadding = 0,
       );
     }
 
-    // ── Default (user) variant: Find a mechanic ───────────────────────────────
-    return (
-      <View style={{ width: screenWidth, alignItems: 'center', marginVertical: 4 }}>
-        <TouchableOpacity 
-          activeOpacity={0.9}
-          onPress={() => router.push(routes.findMechanic)}
-          style={{
-            width: screenWidth - 18,
-            height: 155, 
-            backgroundColor: '#D30309', 
-            borderRadius: 20,
-            padding: 20,
-            flexDirection: 'row',
-            overflow: 'hidden',
-          }}
-        >
-          {/* Left Side Content */}
-          <View style={{ flex: 1, justifyContent: 'center', zIndex: 10 }}>
-            <Text style={{ fontSize: 24, color: '#FFFFFF', marginBottom: 20, letterSpacing: -0.3 }} className="font-NunitoExtraBold">
-              Find a mechanic
-            </Text>
-            
-            <View style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: 30,
-              paddingVertical: 8,
-              paddingHorizontal: 12,
-              flexDirection: 'row',
-              alignItems: 'center',
-              alignSelf: 'flex-start'
-            }}>
-              <Text style={{ color: '#D30309', fontSize: 13, marginRight: 8, marginLeft: 4 }} className="font-NunitoExtraBold">
-                Book Service
-              </Text>
-              <View style={{
-                backgroundColor: '#D30309',
-                borderRadius: 14,
-                width: 28,
-                height: 28,
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                <MaterialCommunityIcons name="arrow-right" size={16} color="#FFFFFF" />
-              </View>
-            </View>
-          </View>
-          
-          {/* Right Side Icon */}
-          <View style={{ position: 'absolute', right: -15, bottom: -15, zIndex: 1 }}>
-            <MaterialCommunityIcons name="car-wrench" size={140} color="rgba(255,255,255,0.15)" />
-          </View>
-        </TouchableOpacity>
-      </View>
-    );
+    // ── Default (user) variant: Find a mechanic + live Product Requests carousel ──
+    return <UserFallbackCarousel openRequests={openProductRequests} />;
   }
 
   const renderAdDotIndicator = () => {

@@ -24,6 +24,7 @@ import {
 import BackArrowBtn from '@/components/BackArrowBtn';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import CustomButton from '@/components/CustomButton';
+import ImageGalleryModal from '@/components/ImageGalleryModal';
 import { sellerRoutes } from '@/constants/routes';
 import {
   ProductRequestItem,
@@ -61,6 +62,8 @@ const SellerProductRequestDetail = () => {
   const [item, setItem] = useState<ProductRequestItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [galleryVisible, setGalleryVisible] = useState(false);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const hasLoadedRef = React.useRef(false);
 
   // Reply with existing product state
@@ -302,12 +305,20 @@ const SellerProductRequestDetail = () => {
           {item.images && item.images.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
               {item.images.map((uri, idx) => (
-                <Image
+                <TouchableOpacity
                   key={uri + idx}
-                  source={{ uri }}
-                  className="w-24 h-20 rounded-xl mr-2 bg-gray-100"
-                  resizeMode="cover"
-                />
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setSelectedImageIndex(idx);
+                    setGalleryVisible(true);
+                  }}
+                >
+                  <Image
+                    source={{ uri }}
+                    className="w-24 h-20 rounded-xl mr-2 bg-gray-100"
+                    resizeMode="cover"
+                  />
+                </TouchableOpacity>
               ))}
             </ScrollView>
           )}
@@ -551,6 +562,13 @@ const SellerProductRequestDetail = () => {
       <SubscriptionGateModal
         isVisible={showSubscriptionModal}
         onClose={() => setShowSubscriptionModal(false)}
+      />
+      <ImageGalleryModal
+        visible={galleryVisible}
+        onClose={() => setGalleryVisible(false)}
+        images={(item.images || []).map((uri, idx) => ({ id: idx, image: uri }))}
+        selectedIndex={selectedImageIndex}
+        onImageSelect={setSelectedImageIndex}
       />
     </SafeAreaView>
   );

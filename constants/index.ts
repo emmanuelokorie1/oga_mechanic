@@ -157,6 +157,16 @@ export const Services: ServicesProps[] = [
     badge: "Inspected",
   },
   {
+    id: 12,
+    name: "Product Requests",
+    description: "Post what you need & get seller offers",
+    image: sparePartIcon,
+    isSmall: true,
+    bgColor: "#FFF1F2",
+    border: "#E11D48",
+    badge: "Seller Offers",
+  },
+  {
     id: 5,
     name: "Vehicle Rental",
     description: "Chauffeured & self-drive fleet",

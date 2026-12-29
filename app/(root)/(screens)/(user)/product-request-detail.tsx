@@ -6,10 +6,13 @@ import {
   TouchableOpacity,
   Image,
   RefreshControl,
-  Alert,
+  Modal,
+  TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircleIcon,
   MapPinIcon,
@@ -19,6 +22,7 @@ import {
 } from 'react-native-heroicons/outline';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import ImageGalleryModal from '@/components/ImageGalleryModal';
 import { routes } from '@/constants/routes';
 import {
   ProductRequestItem,
@@ -32,10 +36,14 @@ const ProductRequestDetail = () => {
   const params = useLocalSearchParams<{ id?: string }>();
   const requestId = Array.isArray(params.id) ? params.id[0] : params.id;
 
+  const queryClient = useQueryClient();
   const [item, setItem] = useState<ProductRequestItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<'fulfilled' | 'closed' | null>(null);
+  const [galleryVisible, setGalleryVisible] = useState(false);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const hasLoadedRef = React.useRef(false);
 
   const loadDetail = useCallback(
@@ -68,37 +76,31 @@ const ProductRequestDetail = () => {
 
   const handleStatusChange = (nextStatus: 'fulfilled' | 'closed') => {
     if (!item) return;
-    Alert.alert(
-      nextStatus === 'fulfilled' ? 'Mark Request as Fulfilled?' : 'Close Request?',
-      nextStatus === 'fulfilled'
-        ? 'Sellers will no longer be able to send new offers for this request.'
-        : 'Close this request so sellers stop replying to it.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: nextStatus === 'fulfilled' ? 'Mark Fulfilled' : 'Close Request',
-          onPress: async () => {
-            setIsUpdatingStatus(true);
-            try {
-              const updated = await productRequestsAPI.updateRequestStatus(
-                item.id,
-                nextStatus
-              );
-              setItem((prev) => (prev ? { ...prev, ...updated } : updated));
-              showToast.success(
-                nextStatus === 'fulfilled'
-                  ? 'Request marked as fulfilled!'
-                  : 'Request closed.'
-              );
-            } catch (err) {
-              showToast.error(getApiErrorMessage(err, 'products'));
-            } finally {
-              setIsUpdatingStatus(false);
-            }
-          },
-        },
-      ]
-    );
+    setPendingStatus(nextStatus);
+  };
+
+  const confirmStatusChange = async () => {
+    if (!item || !pendingStatus) return;
+    const targetStatus = pendingStatus;
+    setIsUpdatingStatus(true);
+    try {
+      const updated = await productRequestsAPI.updateRequestStatus(
+        item.id,
+        targetStatus
+      );
+      setItem((prev) => (prev ? { ...prev, ...updated } : updated));
+      queryClient.invalidateQueries({ queryKey: ['user', 'product-requests', 'carousel'] });
+      setPendingStatus(null);
+      showToast.success(
+        targetStatus === 'fulfilled'
+          ? 'Request marked as fulfilled!'
+          : 'Request closed.'
+      );
+    } catch (err) {
+      showToast.error(getApiErrorMessage(err, 'products'));
+    } finally {
+      setIsUpdatingStatus(false);
+    }
   };
 
   if (isLoading) {
@@ -250,12 +252,20 @@ const ProductRequestDetail = () => {
           {item.images && item.images.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
               {item.images.map((uri, idx) => (
-                <Image
+                <TouchableOpacity
                   key={uri + idx}
-                  source={{ uri }}
-                  className="w-24 h-20 rounded-xl mr-2 bg-gray-100"
-                  resizeMode="cover"
-                />
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setSelectedImageIndex(idx);
+                    setGalleryVisible(true);
+                  }}
+                >
+                  <Image
+                    source={{ uri }}
+                    className="w-24 h-20 rounded-xl mr-2 bg-gray-100"
+                    resizeMode="cover"
+                  />
+                </TouchableOpacity>
               ))}
             </ScrollView>
           )}
@@ -390,6 +400,82 @@ const ProductRequestDetail = () => {
           })
         )}
       </ScrollView>
+
+      {/* Custom Status Confirmation Modal */}
+      <Modal
+        visible={!!pendingStatus}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => !isUpdatingStatus && setPendingStatus(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => !isUpdatingStatus && setPendingStatus(null)}>
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <TouchableWithoutFeedback>
+              <View className="w-full max-w-[340px] bg-white rounded-3xl p-6 items-center shadow-lg">
+                <View
+                  className={`w-14 h-14 rounded-2xl items-center justify-center mb-4 ${
+                    pendingStatus === 'fulfilled' ? 'bg-emerald-50' : 'bg-red-50'
+                  }`}
+                >
+                  {pendingStatus === 'fulfilled' ? (
+                    <CheckCircleIcon size={30} color="#059669" />
+                  ) : (
+                    <XCircleIcon size={30} color="#D30309" />
+                  )}
+                </View>
+
+                <Text className="text-lg font-NunitoExtraBold text-gray-900 text-center">
+                  {pendingStatus === 'fulfilled'
+                    ? 'Mark Request as Fulfilled?'
+                    : 'Close Request?'}
+                </Text>
+
+                <Text className="text-sm font-NunitoMedium text-gray-500 text-center mt-2 leading-5">
+                  {pendingStatus === 'fulfilled'
+                    ? 'Sellers will no longer be able to send new offers for this request.'
+                    : 'Close this request so sellers stop replying to it.'}
+                </Text>
+
+                <View className="flex-row gap-3 w-full mt-6">
+                  <TouchableOpacity
+                    disabled={isUpdatingStatus}
+                    onPress={() => setPendingStatus(null)}
+                    activeOpacity={0.8}
+                    className="flex-1 py-3 rounded-xl bg-gray-100 items-center justify-center"
+                  >
+                    <Text className="text-sm font-NunitoBold text-gray-700">Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    disabled={isUpdatingStatus}
+                    onPress={confirmStatusChange}
+                    activeOpacity={0.85}
+                    className={`flex-1 py-3 rounded-xl items-center justify-center ${
+                      pendingStatus === 'fulfilled' ? 'bg-emerald-600' : 'bg-[#D30309]'
+                    }`}
+                  >
+                    {isUpdatingStatus ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text className="text-sm font-NunitoExtraBold text-white">
+                        {pendingStatus === 'fulfilled' ? 'Mark Fulfilled' : 'Close Request'}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+      <ImageGalleryModal
+        visible={galleryVisible}
+        onClose={() => setGalleryVisible(false)}
+        images={(item.images || []).map((uri, idx) => ({ id: idx, image: uri }))}
+        selectedIndex={selectedImageIndex}
+        onImageSelect={setSelectedImageIndex}
+      />
     </SafeAreaView>
   );
 };

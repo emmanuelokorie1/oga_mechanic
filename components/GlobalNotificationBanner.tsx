@@ -15,7 +15,7 @@ import {
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { userAPI } from '@/lib/api/user';
 import { useRouter, usePathname, useLocalSearchParams } from 'expo-router';
-import { routes, mechanicRoutes } from '@/constants/routes';
+import { routes, mechanicRoutes, sellerRoutes } from '@/constants/routes';
 import { usePrimaryUserProfile, userProfileKeys } from '@/hooks/useUserProfile';
 import { extractChatRooms } from '@/lib/api/communications';
 import { useUserStore } from '@/stores/userStore';
@@ -275,16 +275,62 @@ const GlobalNotificationBanner = () => {
   const bannerTheme = getNotificationTheme(type);
 
   const handleNavigation = (notifData: any) => {
-    if (!notifData) return;
-    
-    // Extract ID and Type (handle both direct and nested data)
-    const rawData = notifData.data || notifData;
-    const notificationType = rawData.notification_type || rawData.type || notifData.type;
-    const relatedObjectId = rawData.related_object_id || rawData.related_id || notifData.related_object_id;
+    // Allow navigation even if bannerData is empty by falling back to store title/message/type
+    const rawData = notifData?.data || notifData || {};
+    const notificationType = String(
+      rawData.notification_type || rawData.type || notifData?.type || type || ''
+    ).toLowerCase();
+    const relatedObjectId =
+      rawData.product_request_id ||
+      rawData.request_id ||
+      rawData.related_object_id ||
+      rawData.related_id ||
+      notifData?.related_object_id ||
+      notifData?.request_id;
 
     console.log('🚀 [Notification Navigation]', { notificationType, relatedObjectId, userRole });
 
-    const titleText = (bannerData?.title || rawData.title || '').toLowerCase();
+    const titleText = `${notifData?.title || rawData.title || title || ''}`.toLowerCase();
+    const bodyText = `${notifData?.message || notifData?.body || rawData.message || rawData.body || message || ''}`.toLowerCase();
+    const combinedText = `${titleText} ${bodyText}`;
+
+    const isProductRequestReply =
+      notificationType === 'product_request_reply' ||
+      titleText.includes('seller found your item') ||
+      combinedText.includes('replied to your request');
+
+    const isProductRequestNew =
+      notificationType === 'product_request_new' ||
+      titleText.includes('new product request');
+
+    if (isProductRequestReply) {
+      if (relatedObjectId) {
+        router.push({
+          pathname: routes.productRequestDetail as any,
+          params: { id: String(relatedObjectId) },
+        });
+      } else {
+        router.push(routes.myProductRequests as any);
+      }
+      hideNotification();
+      toggleHistoryModal(false);
+      return;
+    }
+
+    if (isProductRequestNew) {
+      if (relatedObjectId) {
+        router.push({
+          pathname: sellerRoutes.productRequestDetail as any,
+          params: { id: String(relatedObjectId) },
+        });
+      } else {
+        router.push(sellerRoutes.productRequests as any);
+      }
+      hideNotification();
+      toggleHistoryModal(false);
+      return;
+    }
+
     const isRepairNotification =
       notificationType === 'repair_update' ||
       notificationType === 'repair_status' ||

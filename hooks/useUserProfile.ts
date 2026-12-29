@@ -427,11 +427,8 @@ export const useFollowMerchant = () => {
   return useMutation({
     mutationFn: userAPI.followMerchant,
     onSuccess: (_, merchantId) => {
-      // Invalidate and refetch specific merchant profile
       queryClient.invalidateQueries({ queryKey: userProfileKeys.merchantByUuid(merchantId) });
-      // Also invalidate general merchant queries if necessary
-      queryClient.invalidateQueries({ queryKey: userProfileKeys.merchant() });
-      // Invalidate followed merchants list
+      queryClient.invalidateQueries({ queryKey: [...userProfileKeys.all, 'merchant'] });
       queryClient.invalidateQueries({ queryKey: ['followedMerchants'] });
     },
     onError: (error) => {
@@ -447,11 +444,8 @@ export const useUnfollowMerchant = () => {
   return useMutation({
     mutationFn: userAPI.unfollowMerchant,
     onSuccess: (_, merchantId) => {
-      // Invalidate and refetch specific merchant profile
       queryClient.invalidateQueries({ queryKey: userProfileKeys.merchantByUuid(merchantId) });
-      // Also invalidate general merchant queries if necessary
-      queryClient.invalidateQueries({ queryKey: userProfileKeys.merchant() });
-      // Invalidate followed merchants list
+      queryClient.invalidateQueries({ queryKey: [...userProfileKeys.all, 'merchant'] });
       queryClient.invalidateQueries({ queryKey: ['followedMerchants'] });
     },
     onError: (error) => {

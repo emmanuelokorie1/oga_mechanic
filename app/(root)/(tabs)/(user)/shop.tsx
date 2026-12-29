@@ -226,9 +226,23 @@ const Shop = () => {
       baseList = products || [];
     }
 
+    // Client-side price guard so active min/max price filters always reflect accurately
+    const minVal = appliedMinPrice ? Number(appliedMinPrice) : null;
+    const maxVal = appliedMaxPrice ? Number(appliedMaxPrice) : null;
+    const priceFiltered =
+      (minVal !== null && Number.isFinite(minVal)) || (maxVal !== null && Number.isFinite(maxVal))
+        ? baseList.filter((item: any) => {
+            const rawPrice = Number(item?.price);
+            if (!Number.isFinite(rawPrice)) return true;
+            if (minVal !== null && Number.isFinite(minVal) && rawPrice < minVal) return false;
+            if (maxVal !== null && Number.isFinite(maxVal) && rawPrice > maxVal) return false;
+            return true;
+          })
+        : baseList;
+
     // Sort to bring "Verified Sellers" (rating > 4.5) to the top
     // This happens entirely on the client (phone) and is super fast for this list size
-    return [...baseList].sort((a, b) => {
+    return [...priceFiltered].sort((a, b) => {
       const aRating = parseFloat(a.merchant_rating || a.rating || 0);
       const bRating = parseFloat(b.merchant_rating || b.rating || 0);
       
@@ -239,23 +253,29 @@ const Shop = () => {
       if (!aIsVerified && bIsVerified) return 1;  // b comes first
       return 0; // maintain original order otherwise
     });
-  }, [searchTriggered, searchResults, products, filtersApplied]);
+  }, [searchTriggered, searchResults, products, appliedMinPrice, appliedMaxPrice]);
 
 
-  const handleApplySearch = (categoryId?: number | null) => {
+  const handleApplySearch = (
+    categoryId?: number | null,
+    overrideMinPrice?: string,
+    overrideMaxPrice?: string
+  ) => {
     const targetCategoryId = categoryId !== undefined ? categoryId : selectedCategoryId;
+    const effectiveMinPrice = overrideMinPrice !== undefined ? overrideMinPrice : minPrice;
+    const effectiveMaxPrice = overrideMaxPrice !== undefined ? overrideMaxPrice : maxPrice;
 
     // Store as manual override so params don't overwrite it
     setManualCategoryId(targetCategoryId);
-    setAppliedMinPrice(minPrice);
-    setAppliedMaxPrice(maxPrice);
+    setAppliedMinPrice(effectiveMinPrice);
+    setAppliedMaxPrice(effectiveMaxPrice);
 
     // Also trigger search if there's a text query
     if (debouncedSearchQuery.trim()) {
       setSearchQuery(debouncedSearchQuery);
       setSearchCategoryId(targetCategoryId);
-      setSearchMinPrice(minPrice);
-      setSearchMaxPrice(maxPrice);
+      setSearchMinPrice(effectiveMinPrice);
+      setSearchMaxPrice(effectiveMaxPrice);
       setSearchTriggered(true);
     } else {
       setSearchTriggered(false);
@@ -445,15 +465,19 @@ const Shop = () => {
 
         {/* Background loading indicator */}
         {productsFetching && !isInitialLoad && (
-          <View className="absolute top-36 right-5 z-10 bg-white/80 rounded-full p-2 shadow-sm border border-gray-100">
+          <View
+            key="shop-bg-loader"
+            className="absolute top-36 right-5 z-10 bg-white/80 rounded-full p-2 border border-gray-100"
+          >
             <ActivityIndicator size="small" color="#D30309" />
           </View>
         )}
 
         {/* Products Grid */}
-        <AnimatedPageContainer animationType="fadeInDown" duration={500} style={{ flex: 1 }}>
+        <AnimatedPageContainer key="shop-products-container" animationType="fadeInDown" duration={500} style={{ flex: 1 }}>
           {(displayProducts as ProductListResponse[]).length > 0 ? (
             <FlatList
+              key="shop-products-list"
               data={displayProducts}
               renderItem={renderProductCard}
               keyExtractor={keyExtractor}
@@ -485,6 +509,7 @@ const Shop = () => {
             />
           ) : (
             <ScrollView
+              key="shop-empty-state"
               className="flex-1"
               contentContainerStyle={{ flexGrow: 1 }}
               refreshControl={<RefreshControl {...refreshControl} />}

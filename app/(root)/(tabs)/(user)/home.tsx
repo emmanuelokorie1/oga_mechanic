@@ -34,6 +34,7 @@ const SERVICE_ICONS: Record<string, { icon: string }> = {
   'Find a Mechanic': { icon: 'car-wrench' },
   'Buy Spare Parts': { icon: 'car-cog' },
   'Buy a Car': { icon: 'car' },
+  'Product Requests': { icon: 'bullhorn-outline' },
   'Vehicle Rental': { icon: 'car-clock' },
   'Rent Towing Van': { icon: 'tow-truck' },
   'VIN Search': { icon: 'barcode-scan' },
@@ -267,6 +268,7 @@ const Home = () => {
       refetchHomeProducts(),
       refetchActiveBidding(),
       queryClient.invalidateQueries({ queryKey: ['user', 'repair-requests'] }),
+      queryClient.invalidateQueries({ queryKey: ['user', 'product-requests', 'carousel'] }),
     ]);
     setRefreshing(false);
   };
@@ -290,6 +292,9 @@ const Home = () => {
         router.push(`${routes.shop}?categoryId=${catId}&category=${encodeURIComponent(catName)}`);
         break;
       }
+      case "Product Requests":
+        router.push(routes.myProductRequests as any);
+        break;
       case "Vehicle Rental":
         router.push(routes.rentACar);
         break;
@@ -379,10 +384,7 @@ const Home = () => {
           {ServicesData.length > 0 ? (
             <FlatList
               scrollEnabled={false}
-              data={ServicesData.filter(service => {
-                if (isMechanicCardShowing && service.name === 'Find a Mechanic') return false;
-                return true;
-              })}
+              data={ServicesData}
               renderItem={({ item }) => (
                 <ServiceCard
                   item={item}
