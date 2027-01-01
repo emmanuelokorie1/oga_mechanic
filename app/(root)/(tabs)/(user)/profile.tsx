@@ -15,6 +15,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -172,6 +173,7 @@ const Profile = () => {
   const displayPhone = formatDisplayPhoneNumber(userData?.phone_number || userInfo.phone || '');
   const isVerified = userData?.is_verified || false;
   const activeRole = userData?.current_role || 'primary_user';
+  const profilePhoto = (userData as any)?.profile_picture || userData?.selfie || '';
 
   return (
     <SafeAreaView className="bg-gray-50 flex-1" edges={["top"]}>
@@ -199,14 +201,28 @@ const Profile = () => {
                 <View className="flex-row items-center">
                   {/* Avatar */}
                   <View className="relative mr-4">
-                    <LinearGradient
-                      colors={["#D30309", "#B91C1C"]}
-                      className="w-16 h-16 rounded-2xl items-center justify-center"
-                    >
-                      <Text className="text-2xl font-NunitoExtraBold text-white">
-                        {displayName ? displayName.charAt(0).toUpperCase() : "U"}
-                      </Text>
-                    </LinearGradient>
+                    {profilePhoto ? (
+                      <Image
+                        source={{ uri: profilePhoto }}
+                        style={{ width: 64, height: 64, borderRadius: 16 }}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <LinearGradient
+                        colors={["#D30309", "#B91C1C"]}
+                        style={{
+                          width: 64,
+                          height: 64,
+                          borderRadius: 16,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text className="text-2xl font-NunitoExtraBold text-white">
+                          {displayName ? displayName.charAt(0).toUpperCase() : "U"}
+                        </Text>
+                      </LinearGradient>
+                    )}
                     {isVerified && (
                       <View className="absolute -bottom-1 -right-1 bg-green-500 w-5 h-5 rounded-full items-center justify-center border-2 border-white">
                         <Text className="text-white text-[10px]">✓</Text>
