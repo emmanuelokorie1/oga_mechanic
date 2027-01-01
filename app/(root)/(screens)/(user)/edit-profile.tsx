@@ -39,8 +39,16 @@ const editProfileSchema = Yup.object().shape({
     .min(2, "Last name must be at least 2 characters")
     .required("Last name is required"),
   phone_number: Yup.string()
-    .matches(/^[0-9]{10,14}$/, "Phone number must be 10-14 digits")
-    .required("Phone number is required"),
+    .required("Phone number is required")
+    .test(
+      "valid-phone",
+      "Phone number must be 10-14 digits",
+      (value) => {
+        if (!value) return false;
+        const digits = value.replace(/[\s\-()+]/g, "");
+        return /^[0-9]{10,15}$/.test(digits);
+      }
+    ),
   email: Yup.string().email("Invalid email").required("Email is required"),
   dob: Yup.date().nullable().max(new Date(), "Date of birth cannot be in the future"),
   gender: Yup.string().nullable(),
@@ -63,47 +71,73 @@ const EditProfile = () => {
 
   useEffect(() => {
     if (userData) {
+      const rawDob = (userData as any).date_of_birth ?? userData.dob;
+      let parsedDob: Date | null = null;
+      if (rawDob) {
+        const dobStr = String(rawDob).split('T')[0];
+        const parts = dobStr.split('-').map(Number);
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          parsedDob = new Date(parts[0], parts[1] - 1, parts[2]);
+        } else {
+          const fallback = new Date(rawDob);
+          if (!isNaN(fallback.getTime())) parsedDob = fallback;
+        }
+      }
+
       setInitialValues({
         first_name: userData.first_name || "",
         last_name: userData.last_name || "",
         phone_number: formatDisplayPhoneNumber(userData.phone_number || ""),
         email: userData.email || "",
-        dob: userData.dob ? new Date(userData.dob) : null,
+        dob: parsedDob,
         gender: userData.gender || "",
-        selfie: userData.selfie || "",
+        selfie: (userData as any).profile_picture || userData.selfie || "",
       });
     }
   }, [userData]);
 
+  const formatDobForApi = (dob: Date | string | null | undefined): string | undefined => {
+    if (!dob) return undefined;
+    const d = dob instanceof Date ? dob : new Date(dob);
+    if (isNaN(d.getTime())) return undefined;
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   const handleSave = async (values: any, { setSubmitting }: any) => {
     try {
       setSubmitting(true);
-      
-      const getFileObject = (uri: string) => {
-        if (!uri) return null;
-        if (uri.startsWith('http')) return uri;
-        return {
-          uri,
-          name: `profile_${Date.now()}.jpg`,
-          type: 'image/jpeg'
-        } as any;
-      };
 
-      const selfieFile = getFileObject(values.selfie);
-      
+      const isNewLocalPhoto =
+        typeof values.selfie === 'string' &&
+        values.selfie.length > 0 &&
+        !values.selfie.startsWith('http');
+
+      const profilePictureFile = isNewLocalPhoto
+        ? ({
+            uri: values.selfie,
+            name: `profile_${Date.now()}.jpg`,
+            type: 'image/jpeg',
+          } as any)
+        : undefined;
+
+      const formattedDob = formatDobForApi(values.dob);
+
       const payload: any = {
         first_name: values.first_name,
         last_name: values.last_name,
         phone_number: formatPhoneNumber(values.phone_number),
-        dob: values.dob,
-        gender: values.gender,
-        selfie: selfieFile,
+        ...(formattedDob ? { date_of_birth: formattedDob } : {}),
+        ...(values.gender ? { gender: values.gender } : {}),
+        ...(profilePictureFile ? { profile_picture: profilePictureFile } : {}),
       };
 
       await userAPI.updateProfile(payload);
 
       // Invalidate profile query to refetch fresh data
-      queryClient.invalidateQueries({ queryKey: userProfileKeys.all });
+      await queryClient.invalidateQueries({ queryKey: userProfileKeys.all });
       
       showToast.success("Profile updated successfully");
       router.back();
@@ -145,17 +179,11 @@ const EditProfile = () => {
       const result = await pickImageWithPermission(source, {
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.5,
-        base64: true,
+        quality: 0.7,
       });
 
-      if (result && !result.canceled && result.assets[0]) {
-        if (result.assets[0].base64) {
-          const base64Image = `data:${result.assets[0].mimeType || 'image/jpeg'};base64,${result.assets[0].base64}`;
-          activeSetFieldValue("selfie", base64Image);
-        } else {
-          activeSetFieldValue("selfie", result.assets[0].uri);
-        }
+      if (result && !result.canceled && result.assets[0]?.uri) {
+        activeSetFieldValue("selfie", result.assets[0].uri);
       }
     } catch (error) {
       showToast.error("Failed to pick image");

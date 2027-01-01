@@ -1121,8 +1121,36 @@ export const userAPI = {
   },
 
   // Update user profile
-  updateProfile: async (profileData: Partial<UserProfile>): Promise<UserProfile> => {
-    const response = await api.put(USER_ENDPOINTS.UPDATE_PROFILE, profileData);
+  updateProfile: async (profileData: Partial<UserProfile> & { profile_picture?: any; selfie?: any; date_of_birth?: any; dob?: any; gender?: string | null }): Promise<UserProfile> => {
+    const fileVal = profileData?.profile_picture ?? profileData?.selfie;
+    const isFileUpload =
+      fileVal &&
+      typeof fileVal === 'object' &&
+      typeof fileVal.uri === 'string';
+
+    if (isFileUpload) {
+      const formData = new FormData();
+      Object.entries(profileData).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === '') return;
+        if (key === 'profile_picture' || key === 'selfie') {
+          formData.append('profile_picture', fileVal as any);
+        } else {
+          formData.append(key, String(value));
+        }
+      });
+      const response = await api.put(USER_ENDPOINTS.UPDATE_PROFILE, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return response.data;
+    }
+
+    const cleanPayload: Record<string, any> = {};
+    Object.entries(profileData).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') return;
+      if ((key === 'profile_picture' || key === 'selfie') && typeof value === 'string' && value.startsWith('http')) return;
+      cleanPayload[key] = value;
+    });
+    const response = await api.put(USER_ENDPOINTS.UPDATE_PROFILE, cleanPayload);
     return response.data;
   },
 

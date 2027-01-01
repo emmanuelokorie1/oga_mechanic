@@ -93,11 +93,11 @@ const DateInput: React.FC<DateInputProps> = ({
     handleBlur()
   }
 
-  const handleDateChange = (_event: any, selectedDate?: Date) => {
+  const handleDateChange = (_event: any, selectedDate: Date) => {
     if (Platform.OS === 'android') {
       // On Android the native dialog handles its own dismiss
       closeDatePicker()
-      if (_event.type === 'set' && selectedDate) {
+      if (selectedDate) {
         onDateChange?.(selectedDate)
       }
     } else {
@@ -197,7 +197,8 @@ const DateInput: React.FC<DateInputProps> = ({
           display="calendar"
           minimumDate={minimumDate}
           maximumDate={maximumDate}
-          onChange={handleDateChange}
+          onValueChange={handleDateChange}
+          onDismiss={closeDatePicker}
         />
       )}
 
@@ -226,7 +227,7 @@ const DateInput: React.FC<DateInputProps> = ({
                   display="spinner"
                   minimumDate={minimumDate}
                   maximumDate={maximumDate}
-                  onChange={handleDateChange}
+                  onValueChange={handleDateChange}
                   style={{ width: 300, height: 200 }}
                   textColor="#000000"
                   themeVariant="light"
