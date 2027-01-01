@@ -247,7 +247,7 @@ const Cars = () => {
           <View className="flex-row items-center">
             {/* Search Bar */}
             <View className="flex-1 flex-row items-center bg-gray-100 rounded-xl px-4 py-3 mr-3">
-              <MagnifyingGlassIcon/>
+              <MagnifyingGlassIcon size={20} color="#9CA3AF" />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -280,7 +280,7 @@ const Cars = () => {
           <Text className="text-xl font-NunitoBold text-gray-900 mb-2">
             Unable to load cars
           </Text>
-          <Text className="text-gray-500 text-center">
+          <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
             Please try again later
           </Text>
         </View>
@@ -289,10 +289,10 @@ const Cars = () => {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <StatusBar style="dark" />
       {/* Header */}
-      <View className="flex-row items-center justify-between px-5 py-4 bg-white">
+      <View className="flex-row items-center justify-between px-5 pt-3 pb-4 bg-white">
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
             onPress={() => router.back()}
@@ -304,28 +304,30 @@ const Cars = () => {
             <Text className="text-2xl font-NunitoExtraBold text-gray-900">
               My Cars
             </Text>
-            <Text className="text-base text-gray-500">{cars.length} cars</Text>
+            <Text className="text-sm font-NunitoMedium text-gray-500">
+              {cars.length} {cars.length === 1 ? "car" : "cars"}
+            </Text>
           </View>
         </View>
 
         <TouchableOpacity
           onPress={handleAddCar}
-          className="w-12 h-12 bg-primary-100 rounded-full items-center justify-center"
+          className="w-11 h-11 bg-primary-100 rounded-full items-center justify-center"
         >
-          <PlusIcon size={24} color="#D30309" />
+          <PlusIcon size={22} color="#D30309" />
         </TouchableOpacity>
       </View>
 
       {/* Search and Filter */}
-      <View className="px-5 py-4 bg-white border-b border-gray-100">
+      <View className="px-5 pb-4 bg-white border-b border-gray-100">
         <View className="flex-row items-center">
           {/* Search Bar */}
           <View className="flex-1 flex-row items-center bg-gray-100 rounded-xl px-4 py-3 mr-3">
-            <MagnifyingGlassIcon/>
+            <MagnifyingGlassIcon size={20} color="#9CA3AF" />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search"
+              placeholder="Search cars..."
               placeholderTextColor="#9CA3AF"
               className="flex-1 ml-3 text-base font-NunitoMedium text-gray-900"
             />
@@ -336,7 +338,7 @@ const Cars = () => {
             onPress={() => setShowFilterModal(true)}
             className="px-4 py-3 bg-primary-50 rounded-xl flex-row items-center border border-primary-200"
           >
-            <View className="w-4 h-4 mr-2">
+            <View className="w-4 h-4 mr-2 justify-center">
               <View className="w-full h-0.5 bg-primary-500 mb-1" />
               <View className="w-3 h-0.5 bg-primary-500 mb-1" />
               <View className="w-full h-0.5 bg-primary-500" />
@@ -347,7 +349,7 @@ const Cars = () => {
       </View>
 
       {/* Cars Grid */}
-      <View className="flex-1 px-5 py-4">
+      <View className="flex-1 bg-gray-50 px-5 py-4">
         {filteredCars.length > 0 ? (
           <FlatList
             data={filteredCars}
@@ -371,18 +373,27 @@ const Cars = () => {
             }
           />
         ) : (
-          <View className="flex-1 justify-center items-center">
-            <View className="w-24 h-24 bg-gray-200 rounded-full items-center justify-center mb-4">
+          <View className="flex-1 justify-center items-center px-8">
+            <View className="w-24 h-24 bg-gray-200/80 rounded-full items-center justify-center mb-5">
               <icons.car width={40} height={40} color="#9CA3AF" />
             </View>
-            <Text className="text-xl font-NunitoBold text-gray-900 mb-2">
+            <Text className="text-xl font-NunitoBold text-gray-900 mb-2 text-center">
               No cars found
             </Text>
-            <Text className="text-gray-500 text-center">
+            <Text className="w-full text-sm font-NunitoMedium text-gray-500 text-center leading-5 mb-6">
               {searchQuery
-                ? "Try adjusting your search"
-                : "Add your first car to get started"}
+                ? "Try adjusting your search or filter to find your vehicle."
+                : "Add your first car to get started with quick mechanic bookings and maintenance tracking."}
             </Text>
+            <TouchableOpacity
+              onPress={searchQuery ? () => setSearchQuery("") : handleAddCar}
+              className="flex-row items-center bg-[#D30309] px-6 py-3.5 rounded-xl"
+            >
+              {!searchQuery && <PlusIcon size={18} color="#FFFFFF" />}
+              <Text className={`text-white text-sm font-NunitoBold ${!searchQuery ? "ml-2" : ""}`}>
+                {searchQuery ? "Clear Search" : "Add Your First Car"}
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>

@@ -882,16 +882,11 @@ export const productsAPI = {
   // Update order status (for merchant / seller / vehicle rental orders)
   updateOrderStatus: async (orderId: string, status: string): Promise<any> => {
     try {
+      const response = await api.post(SERVICE_ENDPOINTS.ORDER_STATUS(orderId), { status });
+      return response.data;
+    } catch {
       const response = await api.patch(SERVICE_ENDPOINTS.ORDER_STATUS(orderId), { status });
       return response.data;
-    } catch (patchErr: any) {
-      try {
-        const response = await api.patch(MERCHANT_ENDPOINTS.UPDATE_ORDER_STATUS(orderId), { status });
-        return response.data;
-      } catch (err: any) {
-        const response = await api.put(SERVICE_ENDPOINTS.ORDER_STATUS(orderId), { status });
-        return response.data;
-      }
     }
   },
 

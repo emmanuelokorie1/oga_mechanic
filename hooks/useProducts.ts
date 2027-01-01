@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Image } from 'react-native';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient, InfiniteData, keepPreviousData } from '@tanstack/react-query';
 import { productsAPI, HomeProductsResponse, ProductDetailResponse, ProductListResponse, CategoryResponse, ProductListAPIResponse, FavoriteProductAPIResponse } from '../lib/api/products';
 
@@ -101,19 +102,18 @@ let lastShopPrefetchTime = 0;
 let shopPrefetchPromise: Promise<any> | null = null;
 
 /**
- * Prefetches the first page of shop products and all categories into the React Query cache.
- * Call this upon login, tab mounting, or home screen display so the Shop tab renders instantly without a loader.
+ * Prefetches the first page of shop products, categories, favorites, and top product images
+ * into the React Query + native image cache so tapping Shop renders instantly without a loader.
  */
 export const prefetchShopData = async (queryClient: any) => {
   if (!queryClient) return;
   const now = Date.now();
-  // Don't re-prefetch if prefetched within the last 5 minutes
+  // Don't re-prefetch if already succeeded within the last 5 minutes
   if (now - lastShopPrefetchTime < 5 * 60 * 1000) return;
   if (shopPrefetchPromise) return shopPrefetchPromise;
 
   shopPrefetchPromise = (async () => {
     try {
-      lastShopPrefetchTime = now;
       const productsPromise = queryClient.prefetchInfiniteQuery({
         queryKey: productKeys.list(undefined, '', '', 'infinite'),
         queryFn: ({ pageParam = 0 }: { pageParam?: unknown }) =>
@@ -141,7 +141,40 @@ export const prefetchShopData = async (queryClient: any) => {
         staleTime: 10 * 60 * 1000,
       });
 
-      await Promise.allSettled([productsPromise, categoriesPromise]);
+      const favoritesPromise = queryClient.prefetchQuery({
+        queryKey: productKeys.favorites(),
+        queryFn: () => productsAPI.getFavoriteProducts(),
+        staleTime: 5 * 60 * 1000,
+      });
+
+      const [productsResult] = await Promise.allSettled([
+        productsPromise,
+        categoriesPromise,
+        favoritesPromise,
+      ]);
+
+      // Only record cooldown if products prefetch actually succeeded
+      if (productsResult.status === 'fulfilled') {
+        lastShopPrefetchTime = Date.now();
+
+        // Warm native image cache for the first 12 visible product thumbnails
+        const cached = queryClient.getQueryData(
+          productKeys.list(undefined, '', '', 'infinite')
+        ) as InfiniteData<ProductListAPIResponse> | undefined;
+        const firstPage = cached?.pages?.[0]?.data;
+        const items: any[] = Array.isArray(firstPage)
+          ? firstPage
+          : (firstPage?.results || []);
+
+        const imageUrls = items
+          .slice(0, 12)
+          .map((item) => item?.images?.[0]?.image || item?.image)
+          .filter((url): url is string => typeof url === 'string' && url.startsWith('http'));
+
+        imageUrls.forEach((url) => {
+          Image.prefetch(url).catch(() => {});
+        });
+      }
     } catch (error) {
       // Non-blocking prefetch failure
       console.warn('Background shop prefetch encountered an issue:', error);

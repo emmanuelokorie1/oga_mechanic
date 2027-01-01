@@ -5,7 +5,12 @@ import ChatScreen from '@/components/templates/ChatScreen';
 import { useP2PChatSocket } from '@/hooks/useP2PChatSocket';
 import { useUserStore } from '@/stores/userStore';
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
-import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
+import {
+  communicationsAPI,
+  extractChatRooms,
+  normalizeChatRole,
+  resolveRoomParticipant,
+} from '@/lib/api/communications';
 import { ChatProductReference, encodeProductRefMessage } from '@/utils/chatUtils';
 
 const ChatRoomScreen = () => {
@@ -82,32 +87,43 @@ const ChatRoomScreen = () => {
     };
   }, [queryClient]);
 
+  const storeActiveRole = useUserStore((state) => state.activeRole);
+  const activeChatRole = normalizeChatRole(storeActiveRole || currentRole);
+
   const { data: roomsData } = useQuery({
-    queryKey: ['chatRooms'],
-    queryFn: () => communicationsAPI.getChatRooms(),
+    queryKey: ['chatRooms', activeChatRole || 'default'],
+    queryFn: () => communicationsAPI.getChatRooms(activeChatRole),
     staleTime: 60 * 1000,
   });
 
   const participant = useMemo(() => {
     const rooms = extractChatRooms(roomsData);
     const currentRoom = rooms.find((r: any) => String(r.id) === String(roomId));
-    const other = currentRoom?.other_participant;
+    const resolved = currentRoom
+      ? resolveRoomParticipant(currentRoom, userId)
+      : { name: 'User', avatar: '', phone: '', raw: {} };
 
-    const isGeneric = !participantName || participantName === 'User' || participantName === 'Participant';
-    const roomName = other?.first_name 
-      ? `${other.first_name} ${other.last_name || ''}`.trim() 
-      : other?.email ? other.email.split('@')[0] : null;
+    const isGeneric =
+      !participantName ||
+      participantName === 'User' ||
+      participantName === 'Participant' ||
+      participantName === 'Seller';
 
-    const name = !isGeneric ? participantName : (roomName || "User");
-    const avatar = participantAvatar || other?.avatar || undefined;
+    const name = !isGeneric
+      ? participantName
+      : resolved.name !== 'User'
+      ? resolved.name
+      : participantName || 'User';
+
+    const avatar = participantAvatar || resolved.avatar || undefined;
 
     return {
       name,
       avatar,
-      phone: (params.participantPhone as string) || "",
+      phone: (params.participantPhone as string) || resolved.phone || "",
       isOnline: isConnected,
     };
-  }, [roomsData, roomId, participantName, participantAvatar, params.participantPhone, isConnected]);
+  }, [roomsData, roomId, userId, participantName, participantAvatar, params.participantPhone, isConnected]);
 
   const handleSendMessage = useCallback((text: string) => {
     if (pendingProductRef) {

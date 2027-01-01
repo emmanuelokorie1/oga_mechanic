@@ -219,26 +219,19 @@ const CarRentalDetail = () => {
         return;
       }
 
-      const roomsResponse = await communicationsAPI.getChatRooms();
-      const rooms = extractChatRooms(roomsResponse);
-      
-      const existingRoom = rooms.find((room: any) => 
-        room.participants?.some((p: any) => p.id === sellerUserId) ||
-        room.other_participant?.id === sellerUserId
-      );
+      const createResponse = await communicationsAPI.createChatRoom([sellerUserId], {
+        initiator_role: 'user',
+        recipient_role: 'vehicle_rental',
+      });
+      const roomId =
+        createResponse?.data?.id ||
+        createResponse?.id ||
+        createResponse?.data?.room_id ||
+        createResponse?.room_id;
 
-      let roomId: string;
-
-      if (existingRoom) {
-        roomId = existingRoom.id;
-      } else {
-        const createResponse = await communicationsAPI.createChatRoom([sellerUserId]);
-        if (createResponse.status && createResponse.data) {
-          roomId = createResponse.data.id;
-        } else {
-          Alert.alert("Error", "Could not start chat. Please try again.");
-          return;
-        }
+      if (!roomId) {
+        Alert.alert("Error", "Could not start chat. Please try again.");
+        return;
       }
 
       router.push({

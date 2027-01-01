@@ -93,4 +93,7 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Local store listing assets (kept locally, not committed)
+play-store-assets/
+
 # @end expo-cli

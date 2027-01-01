@@ -135,7 +135,7 @@ export const useP2PChatSocket = (roomId: string, enabled: boolean = true) => {
       } catch (_) {}
 
       // 5. Optimistically update cached chatRooms so Navbar badge and Inbox show 0 unread instantly
-      queryClient.setQueryData(['chatRooms'], (oldData: any) => {
+      queryClient.setQueriesData({ queryKey: ['chatRooms'] }, (oldData: any) => {
         if (!oldData) return oldData;
         const updateRoomList = (rooms: any[]) =>
           rooms.map((r: any) => (String(r.id) === String(roomId) ? { ...r, unread_count: 0 } : r));

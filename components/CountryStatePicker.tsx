@@ -246,7 +246,7 @@ const CountryStatePicker: React.FC<CountryStatePickerProps> = ({
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <View className="p-8 items-center">
-                  <Text className="text-gray-500 text-center">
+                  <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
                     No countries found matching "{searchQuery}"
                   </Text>
                 </View>
@@ -317,7 +317,7 @@ const CountryStatePicker: React.FC<CountryStatePickerProps> = ({
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <View className="p-8 items-center">
-                  <Text className="text-gray-500 text-center">
+                  <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
                     {selectedCountry ? `No states found for ${selectedCountry.name} (${states.length} total)` : 'Please select a country first'}
                   </Text>
                   <Text className="text-xs text-gray-400 mt-2">

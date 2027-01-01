@@ -530,7 +530,7 @@ const Product = () => {
       <View className="w-[100px] h-[100px] bg-gray-300 rounded-full items-center justify-center mb-4">
         <icons.empty className='w-full h-full' />
       </View>
-      <Text className="text-gray-500 text-center">{message}</Text>
+      <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">{message}</Text>
     </View>
   )
 

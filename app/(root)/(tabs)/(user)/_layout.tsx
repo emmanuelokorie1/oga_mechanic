@@ -163,7 +163,7 @@ export default function Layout() {
           backBehavior="firstRoute"
         >
           <Tabs.Screen name="home" />
-          <Tabs.Screen name="shop" />
+          <Tabs.Screen name="shop" options={{ lazy: false }} />
           <Tabs.Screen name="profile" />
         </Tabs>
       </BlurTargetView>

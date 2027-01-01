@@ -28,21 +28,12 @@ const ChatMechanic = () => {
     const initRoom = async () => {
       try {
         setIsInitializing(true);
-        const roomsResponse = await communicationsAPI.getChatRooms();
-        const rooms = extractChatRooms(roomsResponse);
-
-        const existingRoom = rooms.find((room: any) =>
-          room.participants?.some((p: any) => String(p.id) === String(targetUserId) || String(p.user_id) === String(targetUserId)) ||
-          String(room.other_participant?.id) === String(targetUserId) ||
-          String(room.other_participant?.user_id) === String(targetUserId)
-        );
-
-        if (existingRoom && isMounted) {
-          setActiveRoomId(existingRoom.id);
-          return;
-        }
-
-        const createRes = await communicationsAPI.createChatRoom([String(targetUserId)]);
+        const rawActiveRole = useUserStore.getState().activeRole;
+        const isMechanicRole = String(rawActiveRole || '').toLowerCase() === 'mechanic';
+        const createRes = await communicationsAPI.createChatRoom([String(targetUserId)], {
+          initiator_role: isMechanicRole ? 'mechanic' : 'user',
+          recipient_role: isMechanicRole ? 'user' : 'mechanic',
+        });
         const createdId = createRes?.data?.id || createRes?.id || createRes?.data?.room_id;
         if (createdId && isMounted) {
           setActiveRoomId(createdId);

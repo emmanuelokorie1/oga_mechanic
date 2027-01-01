@@ -1,6 +1,82 @@
 import api from '../axios';
 import { SERVICE_ENDPOINTS } from '../endpoints';
 
+export type ChatRole = 'user' | 'merchant' | 'vehicle_rental' | 'mechanic';
+
+export const normalizeChatRole = (rawRole?: string | null): ChatRole | undefined => {
+  if (!rawRole) return undefined;
+  const r = String(rawRole).toLowerCase().trim();
+  if (r === 'merchant' || r === 'seller') return 'merchant';
+  if (r === 'vehicle_rental' || r === 'rental' || r === 'vehicle_rental_owner') return 'vehicle_rental';
+  if (r === 'mechanic') return 'mechanic';
+  if (r === 'user' || r === 'primary_user' || r === 'customer') return 'user';
+  return undefined;
+};
+
+export const formatChatRoleLabel = (rawRole?: string | null): string | null => {
+  const role = normalizeChatRole(rawRole);
+  if (role === 'merchant') return 'Merchant';
+  if (role === 'vehicle_rental') return 'Rental Host';
+  if (role === 'mechanic') return 'Mechanic';
+  if (role === 'user') return 'Customer';
+  return null;
+};
+
+/**
+ * Resolves the display name, avatar, phone, and raw object for the other participant in a ChatRoom.
+ * Handles `other_participant`, `participants` arrays, business/store names, and self-role testing rooms.
+ */
+export const resolveRoomParticipant = (
+  room: any,
+  currentUserId?: string | number | null
+): { name: string; avatar: string; phone: string; raw: any } => {
+  const participantsList: any[] = Array.isArray(room?.participants) ? room.participants : [];
+  const otherFromList =
+    participantsList.find(
+      (p: any) =>
+        p &&
+        currentUserId != null &&
+        String(p.id ?? p.user_id ?? '') !== String(currentUserId)
+    ) || participantsList[0];
+
+  const raw =
+    room?.other_participant ||
+    otherFromList ||
+    room?.participant ||
+    room?.recipient ||
+    room?.merchant ||
+    room?.seller ||
+    {};
+
+  const firstLast = [raw?.first_name, raw?.last_name].filter(Boolean).join(' ').trim();
+  const emailHandle =
+    typeof raw?.email === 'string' && raw.email.includes('@')
+      ? raw.email.split('@')[0]
+      : '';
+
+  const name =
+    raw?.business_name ||
+    raw?.store_name ||
+    raw?.full_name ||
+    firstLast ||
+    raw?.name ||
+    raw?.username ||
+    emailHandle ||
+    'User';
+
+  const avatar =
+    raw?.avatar ||
+    raw?.profile_picture ||
+    raw?.logo ||
+    raw?.selfie ||
+    raw?.image ||
+    '';
+
+  const phone = raw?.phone_number || raw?.phone || '';
+
+  return { name: String(name).trim() || 'User', avatar, phone, raw };
+};
+
 export interface ChatParticipant {
   id: string;
   email: string;
@@ -20,6 +96,8 @@ export interface ChatMessage {
 export interface ChatRoom {
   id: string;
   other_participant: ChatParticipant;
+  my_role?: ChatRole | null;
+  other_participant_role?: ChatRole | null;
   unread_count: number;
   last_message: ChatMessage | null;
   created_at: string;
@@ -81,11 +159,17 @@ const dedupeInFlight = <T>(key: string, fetcher: () => Promise<T>): Promise<T> =
 
 export const communicationsAPI = {
   /**
-   * Retrieves all chat rooms for the authenticated user.
+   * Retrieves chat rooms for the authenticated user, optionally filtered by active role.
    */
-  getChatRooms: async (): Promise<ChatRoomsResponse> => {
-    return dedupeInFlight('chat-rooms', async () => {
-      const response = await api.get(SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS);
+  getChatRooms: async (role?: ChatRole | string | null): Promise<ChatRoomsResponse> => {
+    const normalizedRole = normalizeChatRole(role);
+    const dedupeKey = `chat-rooms:${normalizedRole || 'default'}`;
+    const url = normalizedRole
+      ? `${SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS}?role=${encodeURIComponent(normalizedRole)}`
+      : SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS;
+
+    return dedupeInFlight(dedupeKey, async () => {
+      const response = await api.get(url);
       return response.data;
     });
   },
@@ -144,13 +228,25 @@ export const communicationsAPI = {
   },
 
   /**
-   * Initializes a conversation with another user. 
-   * Returns existing room if one already exists.
+   * Initializes a role-scoped conversation with another user.
+   * Returns existing room if one already exists for the same participants and roles.
    */
-  createChatRoom: async (participantIds: string[]): Promise<any> => {
-    const response = await api.post(SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS, {
-      participant_ids: participantIds
-    });
+  createChatRoom: async (
+    participantIds: string[],
+    options?: {
+      initiator_role?: ChatRole | string | null;
+      recipient_role?: ChatRole | string | null;
+    }
+  ): Promise<any> => {
+    const payload: Record<string, any> = {
+      participant_ids: participantIds,
+    };
+    const initiatorRole = normalizeChatRole(options?.initiator_role);
+    const recipientRole = normalizeChatRole(options?.recipient_role);
+    if (initiatorRole) payload.initiator_role = initiatorRole;
+    if (recipientRole) payload.recipient_role = recipientRole;
+
+    const response = await api.post(SERVICE_ENDPOINTS.COMMUNICATIONS_CHAT_ROOMS, payload);
     return response.data;
   },
 

@@ -907,22 +907,16 @@ const TrackMechanicOrder = () => {
       const mechanicAvatar = mechanicObj?.selfie || mechanicObj?.avatar || '';
       const mechanicPhone = order.mechanic_phone || mechanicObj?.phone_number || '';
 
-      const roomsResponse = await communicationsAPI.getChatRooms();
-      const rooms = extractChatRooms(roomsResponse);
-
-      const existingRoom = rooms.find((room: any) =>
-        room.participants?.some((p: any) => String(p.id) === String(mechanicUserId) || String(p.user_id) === String(mechanicUserId)) ||
-        String(room.other_participant?.id) === String(mechanicUserId) ||
-        String(room.other_participant?.user_id) === String(mechanicUserId) ||
-        (mechanicObj?.email && (room.other_participant?.email === mechanicObj.email || room.participants?.some((p: any) => p.email === mechanicObj.email)))
-      );
-
-      let roomId: string | null = existingRoom ? existingRoom.id : null;
-
-      if (!roomId) {
-        const createResponse = await communicationsAPI.createChatRoom([String(mechanicUserId)]);
-        roomId = createResponse?.data?.id || createResponse?.id || createResponse?.data?.room_id || createResponse?.room_id;
-      }
+      const createResponse = await communicationsAPI.createChatRoom([String(mechanicUserId)], {
+        initiator_role: 'user',
+        recipient_role: 'mechanic',
+      });
+      const roomId: string | null =
+        createResponse?.data?.id ||
+        createResponse?.id ||
+        createResponse?.data?.room_id ||
+        createResponse?.room_id ||
+        null;
 
       if (roomId) {
         router.push({

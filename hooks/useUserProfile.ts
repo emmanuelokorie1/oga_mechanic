@@ -3,7 +3,7 @@ import { usePathname } from 'expo-router';
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { userAPI, PrimaryUserProfileResponse, UserRolesResponse, UserProfile, MerchantProfileResponse, BanksResponse, BankEnquiryRequest, BankEnquiryResponse, AddBankAccountRequest, UserBankAccountResponse, MechanicProfileResponse, WalletResponse, UserEarningsResponse, WithdrawalResponse, WithdrawalFilters, WithdrawalRequestData, UserBankAccountsResponse, VehicleRentalProfileResponse } from '@/lib/api/user';
 import { mechanicAPI } from '@/lib/api/mechanic';
-import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
+import { communicationsAPI, extractChatRooms, normalizeChatRole } from '@/lib/api/communications';
 import { useMechanicStore } from '@/stores/mechanicStore';
 import { useUserStore } from '@/stores/userStore';
 import { resetRoleStores } from '@/stores/resetSessionStores';
@@ -342,12 +342,14 @@ export const useUnreadNotificationCount = (options?: { enabled?: boolean }) => {
   });
 };
 
-// Hook to get total unread chat messages count across all chat rooms
+// Hook to get total unread chat messages count across role-scoped chat rooms
 export const useUnreadChatCount = (options?: { enabled?: boolean }) => {
   const token = useUserStore((state) => state.accessToken);
+  const activeRole = useUserStore((state) => state.activeRole);
+  const chatRole = normalizeChatRole(activeRole);
   return useQuery({
-    queryKey: ['chatRooms'],
-    queryFn: () => communicationsAPI.getChatRooms(),
+    queryKey: ['chatRooms', chatRole || 'default'],
+    queryFn: () => communicationsAPI.getChatRooms(chatRole),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
     enabled: (options?.enabled ?? true) && !!token,

@@ -342,7 +342,7 @@ const CarDetail = () => {
           <Text className="text-xl font-NunitoBold text-gray-900 mb-2">
             Unable to load car details
           </Text>
-          <Text className="text-gray-500 text-center">
+          <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
             {error instanceof Error ? error.message : "Please try again later"}
           </Text>
         </View>

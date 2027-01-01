@@ -402,9 +402,9 @@ const GlobalNotificationBanner = () => {
           return;
         }
 
-        // Resolve real participant name & avatar from chatRooms query cache or notification payload
-        const chatRoomsData = queryClient.getQueryData(['chatRooms']);
-        const chatRooms = extractChatRooms(chatRoomsData);
+        // Resolve real participant name & avatar from any role-scoped chatRooms query cache
+        const chatRoomsEntries = queryClient.getQueriesData({ queryKey: ['chatRooms'] });
+        const chatRooms = chatRoomsEntries.flatMap(([, entry]) => extractChatRooms(entry));
         const matchedRoom = chatRooms.find((r: any) => String(r.id) === String(targetRoomId));
         const roomParticipant = matchedRoom?.other_participant;
         const roomParticipantName = roomParticipant?.first_name

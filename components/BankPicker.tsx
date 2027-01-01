@@ -142,7 +142,7 @@ const BankPicker: React.FC<BankPickerProps> = ({
               ))
             ) : (
               <View className="py-8 items-center">
-                <Text className="text-gray-500 text-center">
+                <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
                   No banks available
                 </Text>
                 <Text className="text-gray-400 text-sm text-center mt-2">

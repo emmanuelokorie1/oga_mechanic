@@ -2,8 +2,15 @@ import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Image, RefreshControl, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { communicationsAPI, extractChatRooms } from '@/lib/api/communications';
+import {
+  communicationsAPI,
+  extractChatRooms,
+  normalizeChatRole,
+  formatChatRoleLabel,
+  resolveRoomParticipant,
+} from '@/lib/api/communications';
 import { usePrimaryUserProfile } from '@/hooks/useUserProfile';
+import { useUserStore } from '@/stores/userStore';
 import { router, useFocusEffect } from 'expo-router';
 import BackArrowBtn from '@/components/BackArrowBtn';
 import { ChatBubbleLeftRightIcon, UserIcon, MagnifyingGlassIcon, XMarkIcon } from 'react-native-heroicons/outline';
@@ -14,18 +21,22 @@ const InboxScreen = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { data: profileResponse } = usePrimaryUserProfile();
-  
-  const isSeller = useMemo(() => {
-    // Correct path based on actual API: data.current_role
-    const role = profileResponse?.data?.current_role || (profileResponse as any)?.current_role;
-    const roleName = role?.toLowerCase();
-    return roleName === 'merchant' || roleName === 'seller';
-  }, [profileResponse]);
+  const storeActiveRole = useUserStore((state) => state.activeRole);
 
-  // Fetch all chat rooms (Conversations)
+  const activeChatRole = useMemo(() => {
+    const rawRole =
+      storeActiveRole ||
+      profileResponse?.data?.current_role ||
+      (profileResponse as any)?.current_role;
+    return normalizeChatRole(rawRole);
+  }, [storeActiveRole, profileResponse]);
+
+  const isSeller = activeChatRole === 'merchant' || activeChatRole === 'vehicle_rental';
+
+  // Fetch role-scoped chat rooms (Conversations)
   const { data: roomsData, isLoading, refetch } = useQuery({
-    queryKey: ['chatRooms'],
-    queryFn: () => communicationsAPI.getChatRooms(),
+    queryKey: ['chatRooms', activeChatRole || 'default'],
+    queryFn: () => communicationsAPI.getChatRooms(activeChatRole),
   });
 
   const isInitialLoadRef = useRef(true);
@@ -67,21 +78,14 @@ const InboxScreen = () => {
 
   const renderRoomItem = ({ item }: { item: any }) => {
     const currentUserId = profileResponse?.data?.user_id || (profileResponse as any)?.id;
-    const participant = item.other_participant || 
-      item.participants?.find((p: any) => p?.id !== currentUserId) || 
-      item.participant || 
-      {};
+    const {
+      name: participantName,
+      avatar: participantAvatar,
+      phone: participantPhone,
+    } = resolveRoomParticipant(item, currentUserId);
     const lastMessage = item.last_message;
     const unreadCount = item.unread_count || 0;
-
-    const participantName = 
-      participant.first_name 
-        ? `${participant.first_name} ${participant.last_name || ''}`.trim()
-        : participant.email 
-          ? participant.email.split('@')[0]
-          : participant.name || "User";
-
-    const participantAvatar = participant.avatar || participant.profile_picture || "";
+    const otherRoleLabel = formatChatRoleLabel(item.other_participant_role);
 
     return (
       <TouchableOpacity
@@ -91,6 +95,8 @@ const InboxScreen = () => {
             roomId: item.id,
             participantName: participantName,
             participantAvatar: participantAvatar,
+            participantPhone: participantPhone,
+            subtitle: otherRoleLabel || undefined,
           }
         })}
         className="flex-row items-center px-4 py-4 border-b border-gray-50 bg-white active:bg-gray-50"
@@ -112,9 +118,18 @@ const InboxScreen = () => {
         {/* Content */}
         <View className="flex-1 ml-4">
           <View className="flex-row justify-between items-center mb-1">
-            <Text className="text-base font-NunitoBold text-gray-900" numberOfLines={1}>
-              {participantName}
-            </Text>
+            <View className="flex-row items-center flex-1 mr-2">
+              <Text className="text-base font-NunitoBold text-gray-900 shrink" numberOfLines={1}>
+                {participantName}
+              </Text>
+              {otherRoleLabel && (
+                <View className="ml-2 px-2 py-0.5 rounded-full bg-gray-100">
+                  <Text className="text-[10px] font-NunitoBold text-gray-600">
+                    {otherRoleLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
             {lastMessage?.created_at && (
               <Text className="text-[11px] text-gray-400 font-NunitoMedium">
                 {formatInboxTimestamp(lastMessage.created_at)}

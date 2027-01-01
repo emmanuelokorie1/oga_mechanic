@@ -7,7 +7,7 @@ export const BASE_URL = ENV_CONFIG.API_URL;
 export const AUTH_ENDPOINTS = {
   LOGIN: '/auth/login/',
   REGISTER: '/auth/register/',
-  REFRESH_TOKEN: '/auth/refresh/',
+  REFRESH_TOKEN: '/users/token/refresh/',
   LOGOUT: '/auth/logout/',
   FORGOT_PASSWORD: '/users/password/reset/',
   RESET_PASSWORD: '/users/password/reset/confirm/',
@@ -40,7 +40,7 @@ export const USER_ENDPOINTS = {
   DELETE_CAR: (id: string) => `/users/my-vehicles/${id}/`,
   FIND_MECHANIC: '/user/mechanics/find',
   BOOK_MECHANIC: '/user/mechanics/book',
-  RENT_CAR: '/user/cars/rent',
+  RENT_CAR: '/rentals/bookings/',
   BUY_CAR: '/user/cars/buy',
   SHOP_ITEMS: '/user/shop/items',
   CART: '/user/cart',
@@ -143,7 +143,7 @@ export const SERVICE_ENDPOINTS = {
   GET_CART: '/products/cart/',
   UPDATE_CART_ITEM: '/products/cart/',
   REMOVE_FROM_CART: '/products/cart',
-  CLEAR_CART: '/products/cart/clear/',
+  CLEAR_CART: '/products/cart/',
   // Favorites endpoints
   FAVORITE_PRODUCT: '/products/favorite-product/',
   FAVORITE_PRODUCTS: '/products/favorite-products/',
@@ -155,8 +155,8 @@ export const SERVICE_ENDPOINTS = {
   PAYMENT_STATUS: (orderId: string) => `/products/orders/${orderId}/payment-status/`,
   // Orders endpoints
   ORDERS: '/products/orders/',
-  ORDER_STATUS: (orderId: string) => `/products/orders/${orderId}/status/`,
-  ORDER_VERIFY_PAYMENT: '/products/orders/verify-payment/',
+  ORDER_STATUS: (orderId: string) => `/products/orders/${orderId}/status-update/`,
+  ORDER_VERIFY_PAYMENT: '/products/payment/verify/',
   PRODUCT_REVIEWS: (id: string) => `/products/products/${id}/reviews/`,
   PRODUCT_BIDS: (id: string) => `/products/bidding/${id}/bids/`,
   PATCH_BID: (bidId: string) => `/products/bids/${bidId}/`,

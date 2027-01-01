@@ -4,18 +4,19 @@ import {
   Text,
   Alert,
   Platform,
+  TouchableOpacity,
+  Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Formik } from "formik";
 import { StatusBar } from "expo-status-bar";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import * as ImagePicker from "expo-image-picker";
 import * as Device from "expo-device";
 import FormikInput from "@/components/forms/FormikInput";
 import FormikButton from "@/components/forms/FormikButton";
 import SelectField from "@/components/forms/SelectField";
 import VINInput from "@/components/VINInput";
-import ImageUpload from "@/components/ImageUpload";
 import { router, useLocalSearchParams } from "expo-router";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { decodeVIN } from "@/utils/vinDecoder";
@@ -24,6 +25,14 @@ import { userAPI, type AddVehiclePayload } from "@/lib/api/user";
 import BackArrowBtn from "@/components/BackArrowBtn";
 import { useVehicleMakes } from "@/hooks/useVehicleMakes";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import {
+  PhotoIcon,
+  CameraIcon,
+  PlusIcon,
+  XMarkIcon,
+} from "react-native-heroicons/outline";
+
+const MAX_CAR_IMAGES = 4;
 
 const emptyForm = {
   vin: "",
@@ -54,10 +63,21 @@ const AddCar = () => {
     enabled: isEditMode,
   });
   const { data: vehicleMakes, loading: vehicleMakesLoading } = useVehicleMakes();
-  const [frontSideImage, setFrontSideImage] = useState("");
-  const [backSideImage, setBackSideImage] = useState("");
-  const [rightSideImage, setRightSideImage] = useState("");
-  const [leftSideImage, setLeftSideImage] = useState("");
+  const [carImages, setCarImages] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isEditMode || !editVehicle) return;
+    const rawImages = (editVehicle as any)?.images;
+    if (Array.isArray(rawImages) && rawImages.length > 0) {
+      const urls = rawImages
+        .map((img: any) => (typeof img === "string" ? img : img?.image))
+        .filter((u: any): u is string => typeof u === "string" && u.length > 0)
+        .slice(0, MAX_CAR_IMAGES);
+      if (urls.length > 0) {
+        setCarImages(urls);
+      }
+    }
+  }, [isEditMode, editVehicle]);
 
   const makeOptions = useMemo(
     () => vehicleMakes?.map((make) => ({ label: make.name, value: make.id.toString() })) ?? [],
@@ -162,10 +182,13 @@ const AddCar = () => {
     },
   });
 
-  const handleImageUpload = async (
-    side: "front" | "back" | "right" | "left",
-    source: "camera" | "gallery" = "gallery"
-  ) => {
+  const handlePickImages = async (source: "camera" | "gallery") => {
+    const remaining = MAX_CAR_IMAGES - carImages.length;
+    if (remaining <= 0) {
+      Alert.alert("Maximum Reached", `You can add up to ${MAX_CAR_IMAGES} photos.`);
+      return;
+    }
+
     try {
       let result;
       if (source === "camera") {
@@ -174,14 +197,14 @@ const AddCar = () => {
             "Simulator Notice",
             "Camera hardware is not available on the iOS Simulator. Opening photo gallery instead."
           );
-          return handleImageUpload(side, "gallery");
+          return handlePickImages("gallery");
         }
 
         const { status } = await ImagePicker.requestCameraPermissionsAsync();
         if (status !== "granted") {
           Alert.alert(
             "Permission Required",
-            "Sorry, we need camera permissions to take photos.",
+            "We need camera permission to take a photo.",
             [{ text: "OK" }]
           );
           return;
@@ -190,67 +213,48 @@ const AddCar = () => {
           mediaTypes: ["images"],
           allowsEditing: true,
           aspect: [4, 3],
-          quality: 0.5,
+          quality: 0.6,
         });
       } else {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== "granted") {
           Alert.alert(
             "Permission Required",
-            "Sorry, we need camera roll permissions to upload images.",
+            "We need photo library permission to upload images.",
             [{ text: "OK" }]
           );
           return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images"],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.5,
+          allowsMultipleSelection: true,
+          selectionLimit: remaining,
+          quality: 0.6,
         });
       }
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const imageUri = result.assets[0].uri;
-
-        // Update the appropriate state
-        switch (side) {
-          case "front":
-            setFrontSideImage(imageUri);
-            break;
-          case "back":
-            setBackSideImage(imageUri);
-            break;
-          case "right":
-            setRightSideImage(imageUri);
-            break;
-          case "left":
-            setLeftSideImage(imageUri);
-            break;
-        }
+        const pickedUris = result.assets.map((a) => a.uri).filter(Boolean);
+        setCarImages((prev) => [...prev, ...pickedUris].slice(0, MAX_CAR_IMAGES));
       }
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to upload image. Please try again.");
     }
   };
 
+  const handleRemoveImage = (index: number) => {
+    setCarImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleSubmit = async (values: any, { setSubmitting }: any) => {
     try {
-      const toLocalFile = (uri: string, side: string) => {
-        if (!uri || uri.startsWith("http")) return null;
-        return {
+      const images = carImages
+        .filter((uri) => uri && !uri.startsWith("http"))
+        .map((uri, idx) => ({
           uri,
-          name: `${side}_${Date.now()}.jpg`,
+          name: `car_${idx + 1}_${Date.now()}.jpg`,
           type: "image/jpeg",
-        };
-      };
-
-      const images = [
-        toLocalFile(frontSideImage, "front"),
-        toLocalFile(backSideImage, "back"),
-        toLocalFile(rightSideImage, "right"),
-        toLocalFile(leftSideImage, "left"),
-      ].filter(Boolean) as { uri: string; name: string; type: string }[];
+        }));
 
       const year = parseInt(String(values.car_year).trim(), 10);
       const { makeName, modelName } = resolveMakeModelNames(values.car_make, values.car_model);
@@ -307,7 +311,7 @@ const AddCar = () => {
           <Text className="text-lg font-NunitoBold text-gray-900 text-center mb-2">
             Could not load this vehicle
           </Text>
-          <Text className="text-gray-500 text-center">
+          <Text className="w-full px-6 text-sm font-NunitoMedium text-gray-500 text-center leading-5">
             Go back and try again.
           </Text>
         </View>
@@ -527,68 +531,101 @@ const AddCar = () => {
                     autoCorrect={false}
                   />
 
-                  {/* Car Images Section */}
+                  {/* Flexible Car Photos Section (up to 4 photos, any angle) */}
                   <View className="mt-6">
-                    <Text className="text-base font-NunitoBold text-gray-900 mb-4">
-                      Car Images (Optional)
-                    </Text>
-
-                    {/* 2x2 Grid for Car Images */}
-                    <View className="space-y-4">
-                      {/* Top Row */}
-                      <View className="flex-row space-x-4 gap-2">
-                        {/* Front Side */}
-                        <View className="flex-1">
-                          <ImageUpload
-                            label="Front Side"
-                            isUploaded={!!frontSideImage}
-                            onPress={(source) => handleImageUpload("front", source)}
-                            uploadedText="Front Side Uploaded"
-                            imageUri={frontSideImage}
-                            carSide="front"
-                          />
-                        </View>
-
-                        {/* Back Side */}
-                        <View className="flex-1">
-                          <ImageUpload
-                            label="Back Side"
-                            isUploaded={!!backSideImage}
-                            onPress={(source) => handleImageUpload("back", source)}
-                            uploadedText="Back Side Uploaded"
-                            imageUri={backSideImage}
-                            carSide="back"
-                          />
-                        </View>
-                      </View>
-
-                      {/* Bottom Row */}
-                      <View className="flex-row space-x-4 gap-2">
-                        {/* Right Side */}
-                        <View className="flex-1">
-                          <ImageUpload
-                            label="Right Side"
-                            isUploaded={!!rightSideImage}
-                            onPress={(source) => handleImageUpload("right", source)}
-                            uploadedText="Right Side Uploaded"
-                            imageUri={rightSideImage}
-                            carSide="right"
-                          />
-                        </View>
-
-                        {/* Left Side */}
-                        <View className="flex-1">
-                          <ImageUpload
-                            label="Left Side"
-                            isUploaded={!!leftSideImage}
-                            onPress={(source) => handleImageUpload("left", source)}
-                            uploadedText="Left Side Uploaded"
-                            imageUri={leftSideImage}
-                            carSide="left"
-                          />
-                        </View>
-                      </View>
+                    <View className="flex-row items-center justify-between mb-3">
+                      <Text className="text-base font-NunitoBold text-gray-900">
+                        Car Photos (Optional)
+                      </Text>
+                      <Text className="text-xs font-NunitoBold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">
+                        {carImages.length}/{MAX_CAR_IMAGES}
+                      </Text>
                     </View>
+
+                    {carImages.length === 0 ? (
+                      <View className="border-2 border-dashed border-gray-200 rounded-2xl bg-white p-6 items-center">
+                        <View className="w-12 h-12 rounded-full bg-red-50 items-center justify-center mb-3">
+                          <PhotoIcon size={24} color="#D30309" />
+                        </View>
+                        <Text className="text-sm font-NunitoBold text-gray-900 mb-1">
+                          Add up to {MAX_CAR_IMAGES} photos of your car
+                        </Text>
+                        <Text className="w-full text-xs font-NunitoMedium text-gray-500 text-center mb-4">
+                          Upload 1 to 4 photos from any angle you like
+                        </Text>
+                        <View className="flex-row items-center gap-3">
+                          <TouchableOpacity
+                            onPress={() => handlePickImages("gallery")}
+                            className="flex-row items-center bg-gray-900 px-4 py-2.5 rounded-xl"
+                          >
+                            <PhotoIcon size={16} color="#FFFFFF" />
+                            <Text className="text-white text-xs font-NunitoBold ml-1.5">
+                              Choose Photos
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => handlePickImages("camera")}
+                            className="flex-row items-center bg-gray-100 px-4 py-2.5 rounded-xl"
+                          >
+                            <CameraIcon size={16} color="#1F2937" />
+                            <Text className="text-gray-800 text-xs font-NunitoBold ml-1.5">
+                              Camera
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                      <View>
+                        <View className="flex-row flex-wrap gap-3">
+                          {carImages.map((uri, index) => (
+                            <View
+                              key={`${uri}-${index}`}
+                              style={{ width: "48%", height: 132 }}
+                              className="relative rounded-2xl overflow-hidden bg-gray-100 border border-gray-200"
+                            >
+                              <Image
+                                source={{ uri }}
+                                className="w-full h-full"
+                                resizeMode="cover"
+                              />
+                              <TouchableOpacity
+                                onPress={() => handleRemoveImage(index)}
+                                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 items-center justify-center"
+                              >
+                                <XMarkIcon size={15} color="#FFFFFF" />
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+
+                          {carImages.length < MAX_CAR_IMAGES && (
+                            <TouchableOpacity
+                              onPress={() => handlePickImages("gallery")}
+                              style={{ width: "48%", height: 132 }}
+                              className="rounded-2xl border-2 border-dashed border-gray-300 bg-white items-center justify-center"
+                            >
+                              <View className="w-10 h-10 rounded-full bg-red-50 items-center justify-center mb-1.5">
+                                <PlusIcon size={20} color="#D30309" />
+                              </View>
+                              <Text className="text-xs font-NunitoBold text-gray-700">
+                                Add Photo
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        {carImages.length < MAX_CAR_IMAGES && (
+                          <TouchableOpacity
+                            onPress={() => handlePickImages("camera")}
+                            className="mt-3 flex-row items-center justify-center py-2.5 rounded-xl bg-gray-100"
+                          >
+                            <CameraIcon size={16} color="#374151" />
+                            <Text className="text-xs font-NunitoBold text-gray-700 ml-1.5">
+                              Take Photo with Camera
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
                   </View>
 
                   <View className="mt-6">
