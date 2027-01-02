@@ -19,6 +19,14 @@ interface StatusBannerProps {
 
 const StatusBanner: React.FC<StatusBannerProps> = ({ status, request, getStatusLabel }) => {
   const isVerified = status === 'verify_completed' || !!request?.verify_completed_at;
+  const isAssignedByAdmin =
+    Boolean(request?.assigned_by_admin) ||
+    /\[Admin Dispatch by [^\]]+\]/i.test(request?.notes || '');
+  const adminDispatchNote = (() => {
+    if (request?.admin_dispatch_note) return request.admin_dispatch_note;
+    const match = (request?.notes || '').match(/\[Admin Dispatch by [^\]]+\]:\s*(.+)/i);
+    return match ? match[1].trim() : null;
+  })();
 
   const getGradientColors = (): [string, string] => {
     if (status === 'pending') return ['#FFFBEB', '#FEF3C7'];
@@ -134,6 +142,21 @@ const StatusBanner: React.FC<StatusBannerProps> = ({ status, request, getStatusL
             </Text>
           </View>
         </View>
+
+        {isAssignedByAdmin && (
+          <View className="mt-3 pt-2.5 border-t border-black/10 flex-row items-center justify-between flex-wrap gap-1.5">
+            <View className="bg-indigo-600/10 px-2.5 py-1 rounded-full border border-indigo-600/25">
+              <Text className="text-[11px] font-NunitoBold text-indigo-800">
+                Assigned by Oga Mechanic Admin
+              </Text>
+            </View>
+            {adminDispatchNote ? (
+              <Text className="text-[11px] font-NunitoMedium text-gray-700 flex-1 ml-1" numberOfLines={2}>
+                Note: {adminDispatchNote}
+              </Text>
+            ) : null}
+          </View>
+        )}
       </LinearGradient>
     </View>
   );
